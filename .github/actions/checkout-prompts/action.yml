@@ -16,7 +16,7 @@ runs:
       with:
         repository: jpe-ai-agents/ai-llm-prompts
         # renovate: datasource=github-tags depName=jpe-ai-agents/ai-llm-prompts
-        ref: 60235ab04a260f376d5addd0f6914d875242c0fd  # v1.154.1
+        ref: 016740018ad2053fe9dda47897ec5483a12bec00  # v1.159.7
         sparse-checkout: ${{ inputs.sparse-checkout }}
         sparse-checkout-cone-mode: false
         path: ${{ inputs.path }}
