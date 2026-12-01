@@ -40,7 +40,7 @@
 // Modes: PR_NUMBER (one PR in this repo), BASE_REF (every open PR on that base,
 // for push-to-base), SWEEP_OWNER (every open PR of the owner).
 
-const { mergeEnabled, tryMerge, mergeSummary, GATE_CHECK } = require('./merge.js');
+const { mergeEnabled, tryMerge, mergeSummary, GATE_CHECK, renovatePr } = require('./merge.js');
 const { isCiPath } = require('./ci-paths.js');
 
 const CONFLICT_LABEL = 'merge-conflict';
@@ -81,7 +81,7 @@ function classify(pr) {
   if (!pr.head.repo || pr.head.repo.full_name !== pr.base.repo.full_name) return { state: 'fork', action: 'skip' };
   if (pr.head.ref.startsWith('release-please--')) return { state: pr.mergeable_state, action: 'skip' };
   const promotion = pr.base.ref === 'main' && (pr.head.ref === 'develop' || pr.head.ref.startsWith('promote/'));
-  const renovate = (pr.user && pr.user.login || '').startsWith('renovate');
+  const renovate = renovatePr(pr);
   switch (pr.mergeable_state) {
     case 'unknown':
       return { state: 'unknown', action: 'retry' };
@@ -394,7 +394,7 @@ function conflictSummary(events) {
 async function gateRefresh(github, owner, repo, pr) {
   const workflows = await github.paginate(github.rest.actions.listRepoWorkflows, { owner, repo, per_page: 100 });
   if (!workflows.some((workflow) => workflow.state === 'active' && GATE_CHECK.test(workflow.name))) return 'no-gate-workflow';
-  const renovate = (pr.user && pr.user.login || '').startsWith('renovate');
+  const renovate = renovatePr(pr);
   try {
     return await act(github, owner, repo, pr, { action: renovate ? 'renovate-rebase' : 'update-branch' });
   } catch (error) {

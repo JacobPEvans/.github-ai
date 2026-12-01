@@ -112,8 +112,9 @@ function repoGateAllowed(pr) {
 
 // Renovate itself, or the first-party update App on a renovate/ branch; any other author is not Renovate.
 function renovatePr(pr) {
-  return pr.user.login === 'renovate[bot]'
-    || (RENOVATE_UPDATE_APPS.includes(pr.user.login) && pr.head.ref.startsWith(RENOVATE_BRANCH));
+  const author = (pr.user && pr.user.login) || '';
+  return author === 'renovate[bot]'
+    || (RENOVATE_UPDATE_APPS.includes(author) && pr.head.ref.startsWith(RENOVATE_BRANCH));
 }
 
 // Renovate marks a major update with the org preset's update:major label, a major- branch, or "major" in its Update column.
@@ -202,4 +203,4 @@ function mergeSummary(events) {
   return ['### Sweep merges', '', '| Pull request | Outcome | Reason | Auto-merge disarmed |', '| --- | --- | --- | --- |', ...rows, ''].join('\n');
 }
 
-module.exports = { mergeEnabled, tryMerge, mergeSummary, majorRelease, GATE_CHECK };
+module.exports = { mergeEnabled, tryMerge, mergeSummary, majorRelease, GATE_CHECK, renovatePr };
