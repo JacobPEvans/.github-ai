@@ -5,6 +5,13 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/),
 and this project adheres to [Semantic Versioning](https://semver.org/).
 
+## [2.97.0](https://github.com/JacobPEvans/.github-ai/compare/v2.96.0...v2.97.0) (2026-12-01)
+
+
+### Bug Fixes
+
+* **pr-reconcile:** treat the update app on a renovate branch as Renovate ([#395](https://github.com/JacobPEvans/.github-ai/issues/395)) ([1139ac3](https://github.com/JacobPEvans/.github-ai/commit/1139ac32bf9e5fbd1c06707f193eac528ada90b4))
+
 ## [2.96.0](https://github.com/JacobPEvans/.github-ai/compare/v2.95.0...v2.96.0) (2026-11-28)
 
 
