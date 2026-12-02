@@ -71,6 +71,42 @@ describe('classify', () => {
   it('asks Renovate to rebase its own PR', () => {
     expect(classify(pr({ mergeable_state: 'dirty', user: { login: 'renovate[bot]' } })).action).toBe('renovate-rebase');
   });
+  it('asks the first-party update app to rebase a Renovate branch', () => {
+    expect(classify(pr({
+      mergeable_state: 'dirty',
+      head: { ref: 'renovate/example-major', sha: 'head1', repo: { full_name: 'test-owner/test-repo' } },
+      user: { login: 'jacobpevans-release-please[bot]' },
+    }))).toEqual({ state: 'dirty', action: 'renovate-rebase' });
+  });
+  it('does not treat the first-party update app as Renovate off a Renovate branch', () => {
+    expect(classify(pr({
+      mergeable_state: 'dirty',
+      head: { ref: 'feature/x', sha: 'head1', repo: { full_name: 'test-owner/test-repo' } },
+      user: { login: 'jacobpevans-release-please[bot]' },
+    }))).toEqual({ state: 'dirty', action: 'label-conflict' });
+  });
+  it('asks the first-party update app to rebase a Renovate branch that is behind', () => {
+    expect(classify(pr({
+      mergeable_state: 'behind',
+      head: { ref: 'renovate/example', sha: 'head1', repo: { full_name: 'test-owner/test-repo' } },
+      user: { login: 'jacobpevans-release-please[bot]' },
+    }))).toEqual({ state: 'behind', action: 'renovate-rebase' });
+  });
+  it('keeps release-please branches skipped for the first-party update app', () => {
+    expect(classify(pr({
+      mergeable_state: 'dirty',
+      head: { ref: 'release-please--branches--develop', sha: 'head1', repo: { full_name: 'test-owner/test-repo' } },
+      user: { login: 'jacobpevans-release-please[bot]' },
+    }))).toEqual({ state: 'dirty', action: 'skip' });
+  });
+  it('still asks Renovate bot pull requests to rebase', () => {
+    expect(classify(pr({ mergeable_state: 'dirty', user: { login: 'renovate[bot]' } })))
+      .toEqual({ state: 'dirty', action: 'renovate-rebase' });
+  });
+  it('does not treat a renovate-prefixed third-party app as Renovate', () => {
+    expect(classify(pr({ mergeable_state: 'dirty', user: { login: 'renovate-lookalike[bot]' } })))
+      .toEqual({ state: 'dirty', action: 'label-conflict' });
+  });
   it('removes a stale conflict label once the PR is mergeable', () => {
     expect(classify(pr({ labels: [{ name: 'merge-conflict' }] })).action).toBe('unlabel-conflict');
   });
