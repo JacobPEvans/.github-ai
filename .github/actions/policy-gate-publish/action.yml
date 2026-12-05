@@ -1,0 +1,277 @@
+name: Policy gate publish
+description: Validate and publish one rubric verdict.
+inputs:
+  rubric:
+    description: One of policy, security, leak, semantic, or code.
+    required: true
+  model:
+    description: Router role alias.
+    required: true
+  blocking:
+    description: Whether a failed verdict fails the job.
+    required: true
+  leak-advisory-end-date:
+    description: UTC date when leak findings become enforceable.
+    required: true
+  handoff-dir:
+    description: Directory containing the verdict handoff.
+    required: true
+  has-override:
+    description: Whether the rubric override label is present.
+    required: true
+  verdict-status:
+    description: Request status for this rubric.
+    required: true
+  ntfy-base-url:
+    description: Optional alert base URL.
+    required: false
+    default: ""
+  gh-app-claude-bot-private-key:
+    description: Optional check-run App key.
+    required: false
+    default: ""
+  gh-app-claude-bot-id:
+    description: Claude bot App client ID.
+    required: false
+    default: ""
+  app-key-configured:
+    description: Whether the check-run App key is configured.
+    required: false
+    default: "false"
+runs:
+  using: composite
+  steps:
+    - name: Create the per-rubric workspace
+      id: workspace
+      shell: bash
+      env:
+        RUBRIC: ${{ inputs.rubric }}
+      run: |
+        directory="$(mktemp -d "$RUNNER_TEMP/policy-gate-${RUBRIC}-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}.XXXXXXXX")"
+        echo "directory=$directory" >> "$GITHUB_OUTPUT"
+
+    - name: Validate the verdict
+      id: valid
+      if: inputs.verdict-status == 'ok'
+      continue-on-error: true
+      env:
+        GH_TOKEN: ${{ github.token }}
+        RUBRIC: ${{ inputs.rubric }}
+        RESPONSE_FILE: ${{ inputs.handoff-dir }}/verdict.json
+      shell: bash
+      run: bash "$GITHUB_WORKSPACE/.ai-workflows/.github/scripts/policy-gate/validate-verdict.sh"
+
+    - name: Settle the verdict state
+      id: state
+      env:
+        HAS_OVERRIDE: ${{ inputs.has-override }}
+        REVIEW_STATUS: ${{ inputs.verdict-status }}
+        VALID_OUTCOME: ${{ steps.valid.outcome }}
+        RESPONSE_FILE: ${{ inputs.handoff-dir }}/verdict.json
+        POLICY_GATE_DIR: ${{ steps.workspace.outputs.directory }}
+      shell: bash
+      run: |
+        if [ "$HAS_OVERRIDE" = "true" ]; then
+          state=override
+          touch "$POLICY_GATE_DIR/override.flag"
+        elif [ "$REVIEW_STATUS" != "ok" ]; then
+          state=router-request-failed
+        elif [ "$VALID_OUTCOME" != "success" ]; then
+          truncated="$(bash "$GITHUB_WORKSPACE/.ai-workflows/.github/scripts/shared/gateway-failure.sh" truncated "$RESPONSE_FILE")"
+          if [ "$truncated" = truncated ]; then
+            state="truncated-response"
+          else
+            state=invalid-response
+          fi
+        else
+          state=ok
+        fi
+        echo "state=$state" >> "$GITHUB_OUTPUT"
+
+    - name: Set verdict enforcement mode
+      id: enforcement
+      if: steps.state.outputs.state == 'ok'
+      env:
+        RUBRIC: ${{ inputs.rubric }}
+        BLOCKING: ${{ inputs.blocking }}
+        LEAK_ADVISORY_END_DATE: ${{ inputs.leak-advisory-end-date }}
+      shell: bash
+      run: |
+        blocking="$BLOCKING"
+        if [[ "$RUBRIC" == leak && "$BLOCKING" == true ]]; then
+          if [[ ! "$LEAK_ADVISORY_END_DATE" =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}$ ]]; then
+            echo "::error::LEAK_ADVISORY_END_DATE must be a UTC date in YYYY-MM-DD format."
+            exit 1
+          fi
+          today="$(date -u +%F)"
+          if [[ "$today" < "$LEAK_ADVISORY_END_DATE" ]]; then
+            blocking=false
+          fi
+        fi
+        echo "blocking=$blocking" >> "$GITHUB_OUTPUT"
+
+    - name: Find the OpenBao check-token role
+      id: check-role
+      if: steps.state.outputs.state != 'override'
+      env:
+        OWNER: ${{ github.repository_owner }}
+      shell: bash
+      run: |
+        if [ -n "${OPENBAO_ADDR:-}" ] && [ -n "${ACTIONS_ID_TOKEN_REQUEST_URL:-}" ]; then
+          echo "addr=$OPENBAO_ADDR" >> "$GITHUB_OUTPUT"
+          echo "role=gate-checks-${OWNER,,}" >> "$GITHUB_OUTPUT"
+        fi
+
+    - name: Read the check-run token from OpenBao
+      id: check-token-oidc
+      if: steps.check-role.outputs.addr != ''
+      continue-on-error: true
+      uses: hashicorp/vault-action@892a26828f195e65540a40b4768ae4571f51ebfc # v4.0.0
+      with:
+        url: ${{ steps.check-role.outputs.addr }}
+        method: jwt
+        path: github-actions
+        role: ${{ steps.check-role.outputs.role }}
+        jwtGithubAudience: https://github.com/${{ github.repository_owner }}
+        exportEnv: false
+        exportToken: false
+        secrets: |
+          github/token/${{ steps.check-role.outputs.role }} token | CHECK_TOKEN ;
+
+    - name: Mint the check-run token
+      id: check-token
+      if: steps.state.outputs.state != 'override' && steps.check-token-oidc.outputs.CHECK_TOKEN == ''
+      continue-on-error: true
+      uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3
+      with:
+        client-id: ${{ inputs.gh-app-claude-bot-id }}
+        private-key: ${{ inputs.gh-app-claude-bot-private-key }}
+        permission-checks: write
+
+    - name: Record which path minted the check-run token
+      if: steps.state.outputs.state != 'override'
+      env:
+        FROM_OIDC: ${{ steps.check-token-oidc.outputs.CHECK_TOKEN != '' }}
+        FROM_KEY: ${{ steps.check-token.outputs.token != '' }}
+      shell: bash
+      run: |
+        if [ "$FROM_OIDC" = true ]; then path=oidc; elif [ "$FROM_KEY" = true ]; then path=key; else path=none; fi
+        echo "check-run token: $path"
+        echo "Check-run token: $path" >> "$GITHUB_STEP_SUMMARY"
+
+    - name: Report gateway unavailability
+      id: gateway
+      if: steps.state.outputs.state == 'router-request-failed' || steps.state.outputs.state == 'invalid-response' || steps.state.outputs.state == 'truncated-response'
+      env:
+        NTFY_BASE_URL: ${{ inputs.ntfy-base-url }}
+        RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        CONCLUSION: ${{ inputs.blocking == 'true' && 'failure' || 'neutral' }}
+        GITHUB_TOKEN: ${{ steps.check-token-oidc.outputs.CHECK_TOKEN || steps.check-token.outputs.token }}
+        CHECK_TOKEN_CAUSE: ${{ inputs.app-key-configured == 'true' && 'the mint step failed' || 'OpenBao gave no token and GH_APP_CLAUDE_BOT_PRIVATE_KEY is not set' }}
+        CHECK_HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+        CHECK_NAME: ${{ inputs.rubric == 'policy' && 'policy-gate' || format('{0}-review', inputs.rubric) }}
+        CHECK_APP_SLUG: ${{ steps.check-token.outputs.app-slug }}
+        CHECK_APP_ID: ${{ inputs.gh-app-claude-bot-id }}
+        REASON: ${{ steps.state.outputs.state }}
+        REVIEW_NAME: ${{ inputs.rubric == 'policy' && 'policy-gate' || format('{0}-review', inputs.rubric) }}
+        REVIEW_TITLE: ${{ inputs.rubric == 'security' && 'Security review' || inputs.rubric == 'leak' && 'Leak review' || inputs.rubric == 'semantic' && 'Semantic review' || inputs.rubric == 'code' && 'Code review' || 'Policy gate' }}
+      working-directory: ${{ steps.workspace.outputs.directory }}
+      shell: bash
+      run: |
+        if [ "$REASON" = truncated-response ]; then
+          printf '## %s\n\nAI review reply was truncated at the completion ceiling.\n' "$REVIEW_TITLE" > policy-gate.md
+        else
+          printf '## %s\n\nAI review not performed: gateway unavailable (%s).\n' "$REVIEW_TITLE" "$REASON" > policy-gate.md
+        fi
+        echo 0 > policy-gate.exit
+        bash "$GITHUB_WORKSPACE/.ai-workflows/.github/scripts/shared/gateway-failure.sh" report "$REVIEW_NAME" "$REASON"
+
+    - name: Render the verdict
+      id: render
+      if: steps.state.outputs.state == 'ok' || steps.state.outputs.state == 'override'
+      env:
+        RESPONSE_FILE: ${{ github.workspace }}/${{ inputs.handoff-dir }}/verdict.json
+        MODEL: ${{ inputs.model }}
+        RUBRIC: ${{ inputs.rubric }}
+        OVERRIDE_LABEL: ${{ inputs.rubric == 'policy' && 'policy-gate-override' || format('{0}-review-override', inputs.rubric) }}
+        REVIEW_TITLE: ${{ inputs.rubric == 'security' && 'Security review' || inputs.rubric == 'leak' && 'Leak review' || inputs.rubric == 'semantic' && 'Semantic review' || inputs.rubric == 'code' && 'Code review' || 'Policy gate' }}
+        LEAK_ADVISORY_END_DATE: ${{ inputs.leak-advisory-end-date }}
+      working-directory: ${{ steps.workspace.outputs.directory }}
+      shell: bash
+      run: bash "$GITHUB_WORKSPACE/.ai-workflows/.github/scripts/policy-gate/render.sh"
+
+    - name: Post sticky comment
+      # Runs after a failed gateway report too, so a blocking failure still shows its notice.
+      if: ${{ !cancelled() && (success() || steps.gateway.outcome == 'failure') }}
+      uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9
+      env:
+        BODY_FILE: ${{ steps.workspace.outputs.directory }}/policy-gate.md
+        MARKER_MATCH: "<!-- ${{ inputs.rubric == 'policy' && 'policy-gate' || format('{0}-review', inputs.rubric) }} -->"
+        PR_NUMBER: ${{ github.event.pull_request.number }}
+        WORKFLOW_NAME: ${{ github.workflow }}
+        RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        EVENT_NAME: ${{ github.event_name }}
+        TRIGGER_ACTOR: ${{ github.triggering_actor }}
+      with:
+        script: |
+          const run = require('./.ai-workflows/.github/scripts/shared/sticky-comment.js');
+          await run({ github, context, core });
+
+    - name: Publish the override audit line
+      if: steps.state.outputs.state == 'override'
+      env:
+        BASE_URL: ${{ inputs.ntfy-base-url }}
+        PR_URL: ${{ github.event.pull_request.html_url }}
+        ACTOR: ${{ github.triggering_actor }}
+        OVERRIDE_LABEL: ${{ inputs.rubric == 'policy' && 'policy-gate-override' || format('{0}-review-override', inputs.rubric) }}
+      shell: bash
+      run: |
+        if [ -z "$BASE_URL" ]; then
+          echo "NTFY_BASE_URL not configured; skipping the audit publish."
+          exit 0
+        fi
+        echo "::add-mask::$BASE_URL"
+        host="${BASE_URL#*://}"; host="${host%%/*}"
+        [ -n "$host" ] && echo "::add-mask::$host" && echo "::add-mask::${host%%:*}"
+        curl -sS --max-time 30 -X POST "${BASE_URL%/}/ai" \
+          -H "Title: $OVERRIDE_LABEL used" \
+          --data "$ACTOR overrode the policy gate on $PR_URL" || true
+
+    - name: Post the verdict check run
+      if: steps.state.outputs.state == 'ok'
+      continue-on-error: ${{ steps.enforcement.outputs.blocking != 'true' }}
+      env:
+        GH_TOKEN: ${{ steps.check-token-oidc.outputs.CHECK_TOKEN || steps.check-token.outputs.token }}
+        CHECK_APP_SLUG: ${{ steps.check-token.outputs.app-slug }}
+        CHECK_APP_ID: ${{ inputs.gh-app-claude-bot-id }}
+        BLOCKING: ${{ steps.enforcement.outputs.blocking }}
+        CHECK_HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+        REVIEW_NAME: ${{ inputs.rubric == 'policy' && 'policy-gate' || format('{0}-review', inputs.rubric) }}
+        REVIEW_TITLE: ${{ inputs.rubric == 'security' && 'Security review' || inputs.rubric == 'leak' && 'Leak review' || inputs.rubric == 'semantic' && 'Semantic review' || inputs.rubric == 'code' && 'Code review' || 'Policy gate' }}
+      working-directory: ${{ steps.workspace.outputs.directory }}
+      shell: bash
+      run: |
+        if [ "$REVIEW_NAME" = policy-gate ] && [ -z "$GH_TOKEN" ]; then
+          echo "::warning::policy-gate: cannot update the check run without an App token"
+          exit 0
+        fi
+        case "$(cat policy-gate.exit):$BLOCKING" in 1:true) c=failure ;; 1:*) c=neutral ;; *) c=success ;; esac
+        if [ "$REVIEW_NAME" = policy-gate ]; then
+          bash "$GITHUB_WORKSPACE/.ai-workflows/.github/scripts/shared/check-run.sh" update \
+            "$REVIEW_NAME" "$c" "$REVIEW_TITLE" \
+            "AI review verdict. Findings are in the pull request comment." \
+            || echo "::warning::policy-gate: could not update the earlier check run"
+        else
+          bash "$GITHUB_WORKSPACE/.ai-workflows/.github/scripts/shared/check-run.sh" upsert \
+            "$REVIEW_NAME" "$c" "$REVIEW_TITLE" \
+            "AI review verdict. Findings are in the pull request comment."
+        fi
+
+    - name: Enforce the verdict
+      if: steps.enforcement.outputs.blocking == 'true' && steps.state.outputs.state == 'ok'
+      working-directory: ${{ steps.workspace.outputs.directory }}
+      shell: bash
+      run: |
+        if [ "$(cat policy-gate.exit)" = "1" ]; then
+          echo "::error::Policy gate failed at least one check; see the pull request comment."
+          exit 1
