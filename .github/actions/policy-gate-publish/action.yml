@@ -1,5 +1,5 @@
-name: Policy gate
-description: Run and publish one rubric review in a single job.
+name: Policy gate publish
+description: Validate and publish one rubric verdict.
 inputs:
   rubric:
     description: One of policy, security, leak, semantic, or code.
@@ -7,36 +7,27 @@ inputs:
   model:
     description: Router role alias.
     required: true
-  max-diff-kb:
-    description: Maximum pull request diff size in KiB.
-    required: false
-    default: "150"
-  max-tokens:
-    description: Completion token ceiling.
-    required: false
-    default: "1500"
   blocking:
     description: Whether a failed verdict fails the job.
-    required: false
-    default: "false"
+    required: true
   leak-advisory-end-date:
     description: UTC date when leak findings become enforceable.
-    required: false
-    default: "2026-11-23"
-  llm-router-base-url:
-    description: Router base URL ending in /v1.
-    required: false
-    default: ""
-  llm-router-api-key:
-    description: Scoped router virtual key.
-    required: false
-    default: ""
+    required: true
+  handoff-dir:
+    description: Directory containing the verdict handoff.
+    required: true
+  has-override:
+    description: Whether the rubric override label is present.
+    required: true
+  verdict-status:
+    description: Request status for this rubric.
+    required: true
   ntfy-base-url:
-    description: Optional base URL for override and gateway alerts.
+    description: Optional alert base URL.
     required: false
     default: ""
   gh-app-claude-bot-private-key:
-    description: Optional Claude bot App private key.
+    description: Optional check-run App key.
     required: false
     default: ""
   gh-app-claude-bot-id:
@@ -44,16 +35,9 @@ inputs:
     required: false
     default: ""
   app-key-configured:
-    description: Whether the Claude bot App private key is configured.
+    description: Whether the check-run App key is configured.
     required: false
     default: "false"
-outputs:
-  has_override:
-    description: Whether the rubric override label is present.
-    value: ${{ steps.override.outputs.has_override }}
-  verdict_status:
-    description: Request status recorded for this rubric.
-    value: ${{ steps.handoff.outputs.status }}
 runs:
   using: composite
   steps:
@@ -66,80 +50,24 @@ runs:
         directory="$(mktemp -d "$RUNNER_TEMP/policy-gate-${RUBRIC}-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}.XXXXXXXX")"
         echo "directory=$directory" >> "$GITHUB_OUTPUT"
 
-    - name: Checkout prompt catalog
-      uses: ./.ai-workflows/.github/actions/checkout-prompts
-      with:
-        sparse-checkout: automation/ai-workflows-${{ inputs.rubric == 'policy' && 'policy-gate' || format('{0}-review', inputs.rubric) }}.prompt.yml
-
-    - name: Check for the override label
-      id: override
-      env:
-        OVERRIDE_LABEL: ${{ inputs.rubric == 'policy' && 'policy-gate-override' || format('{0}-review-override', inputs.rubric) }}
-        HAS_OVERRIDE: >-
-          ${{ contains(github.event.pull_request.labels.*.name, inputs.rubric == 'policy' && 'policy-gate-override' || format('{0}-review-override', inputs.rubric)) }}
-      shell: bash
-      run: echo "has_override=$HAS_OVERRIDE" >> "$GITHUB_OUTPUT"
-
-    - name: Request the rubric verdict
-      id: verdict
-      if: ${{ steps.override.outputs.has_override != 'true' }}
-      uses: ./.ai-workflows/.github/actions/rubric-verdict
-      with:
-        rubric: ${{ inputs.rubric }}
-        prompt-name: ${{ inputs.rubric == 'policy' && 'policy-gate' || format('{0}-review', inputs.rubric) }}
-        model: ${{ inputs.model }}
-        endpoint: ${{ inputs.llm-router-base-url }}
-        token: ${{ inputs.llm-router-api-key }}
-        base-sha: ${{ github.event.pull_request.base.sha }}
-        head-sha: ${{ github.event.pull_request.head.sha }}
-        max-diff-kb: ${{ inputs.max-diff-kb }}
-        max-tokens: ${{ inputs.max-tokens }}
-        pr-title: ${{ github.event.pull_request.title }}
-        pr-body: ${{ github.event.pull_request.body }}
-
-    - name: Stage the verdict for the gate job
-      id: handoff
-      env:
-        HAS_OVERRIDE: ${{ steps.override.outputs.has_override }}
-        VERDICT_OUTCOME: ${{ steps.verdict.outputs.outcome || steps.verdict.outcome }}
-        RESPONSE_FILE: ${{ steps.verdict.outputs.response-file }}
-        POLICY_GATE_DIR: ${{ steps.workspace.outputs.directory }}
-      shell: bash
-      run: |
-        if [ "$HAS_OVERRIDE" = "true" ]; then
-          echo "status=override" >> "$GITHUB_OUTPUT"
-        elif [ "$VERDICT_OUTCOME" = "success" ] && [ -n "$RESPONSE_FILE" ] && [ -f "$RESPONSE_FILE" ]; then
-          cp "$RESPONSE_FILE" "$POLICY_GATE_DIR/verdict.json"
-          echo "status=ok" >> "$GITHUB_OUTPUT"
-        else
-          echo "status=router-request-failed" >> "$GITHUB_OUTPUT"
-        fi
-
-    - name: Require the review job to succeed
-      if: ${{ failure() }}
-      shell: bash
-      run: |
-        echo "::error::The rubric request did not succeed, so there is no verdict to publish."
-        exit 1
-
     - name: Validate the verdict
       id: valid
-      if: ${{ steps.handoff.outputs.status == 'ok' }}
+      if: inputs.verdict-status == 'ok'
       continue-on-error: true
       env:
         GH_TOKEN: ${{ github.token }}
         RUBRIC: ${{ inputs.rubric }}
-        RESPONSE_FILE: ${{ steps.workspace.outputs.directory }}/verdict.json
+        RESPONSE_FILE: ${{ inputs.handoff-dir }}/verdict.json
       shell: bash
       run: bash "$GITHUB_WORKSPACE/.ai-workflows/.github/scripts/policy-gate/validate-verdict.sh"
 
     - name: Settle the verdict state
       id: state
       env:
-        HAS_OVERRIDE: ${{ steps.override.outputs.has_override }}
-        REVIEW_STATUS: ${{ steps.handoff.outputs.status }}
+        HAS_OVERRIDE: ${{ inputs.has-override }}
+        REVIEW_STATUS: ${{ inputs.verdict-status }}
         VALID_OUTCOME: ${{ steps.valid.outcome }}
-        RESPONSE_FILE: ${{ steps.workspace.outputs.directory }}/verdict.json
+        RESPONSE_FILE: ${{ inputs.handoff-dir }}/verdict.json
         POLICY_GATE_DIR: ${{ steps.workspace.outputs.directory }}
       shell: bash
       run: |
@@ -162,7 +90,7 @@ runs:
 
     - name: Set verdict enforcement mode
       id: enforcement
-      if: ${{ steps.state.outputs.state == 'ok' }}
+      if: steps.state.outputs.state == 'ok'
       env:
         RUBRIC: ${{ inputs.rubric }}
         BLOCKING: ${{ inputs.blocking }}
@@ -184,7 +112,7 @@ runs:
 
     - name: Find the OpenBao check-token role
       id: check-role
-      if: ${{ steps.state.outputs.state != 'override' }}
+      if: steps.state.outputs.state != 'override'
       env:
         OWNER: ${{ github.repository_owner }}
       shell: bash
@@ -196,7 +124,7 @@ runs:
 
     - name: Read the check-run token from OpenBao
       id: check-token-oidc
-      if: ${{ steps.check-role.outputs.addr != '' }}
+      if: steps.check-role.outputs.addr != ''
       continue-on-error: true
       uses: hashicorp/vault-action@892a26828f195e65540a40b4768ae4571f51ebfc # v4.0.0
       with:
@@ -212,7 +140,7 @@ runs:
 
     - name: Mint the check-run token
       id: check-token
-      if: ${{ steps.state.outputs.state != 'override' && steps.check-token-oidc.outputs.CHECK_TOKEN == '' }}
+      if: steps.state.outputs.state != 'override' && steps.check-token-oidc.outputs.CHECK_TOKEN == ''
       continue-on-error: true
       uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3
       with:
@@ -221,7 +149,7 @@ runs:
         permission-checks: write
 
     - name: Record which path minted the check-run token
-      if: ${{ steps.state.outputs.state != 'override' }}
+      if: steps.state.outputs.state != 'override'
       env:
         FROM_OIDC: ${{ steps.check-token-oidc.outputs.CHECK_TOKEN != '' }}
         FROM_KEY: ${{ steps.check-token.outputs.token != '' }}
@@ -233,7 +161,7 @@ runs:
 
     - name: Report gateway unavailability
       id: gateway
-      if: ${{ steps.state.outputs.state == 'router-request-failed' || steps.state.outputs.state == 'invalid-response' || steps.state.outputs.state == 'truncated-response' }}
+      if: steps.state.outputs.state == 'router-request-failed' || steps.state.outputs.state == 'invalid-response' || steps.state.outputs.state == 'truncated-response'
       env:
         NTFY_BASE_URL: ${{ inputs.ntfy-base-url }}
         RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
@@ -260,9 +188,9 @@ runs:
 
     - name: Render the verdict
       id: render
-      if: ${{ steps.state.outputs.state == 'ok' || steps.state.outputs.state == 'override' }}
+      if: steps.state.outputs.state == 'ok' || steps.state.outputs.state == 'override'
       env:
-        RESPONSE_FILE: ${{ steps.workspace.outputs.directory }}/verdict.json
+        RESPONSE_FILE: ${{ github.workspace }}/${{ inputs.handoff-dir }}/verdict.json
         MODEL: ${{ inputs.model }}
         RUBRIC: ${{ inputs.rubric }}
         OVERRIDE_LABEL: ${{ inputs.rubric == 'policy' && 'policy-gate-override' || format('{0}-review-override', inputs.rubric) }}
@@ -290,7 +218,7 @@ runs:
           await run({ github, context, core });
 
     - name: Publish the override audit line
-      if: ${{ steps.state.outputs.state == 'override' }}
+      if: steps.state.outputs.state == 'override'
       env:
         BASE_URL: ${{ inputs.ntfy-base-url }}
         PR_URL: ${{ github.event.pull_request.html_url }}
@@ -310,7 +238,7 @@ runs:
           --data "$ACTOR overrode the policy gate on $PR_URL" || true
 
     - name: Post the verdict check run
-      if: ${{ steps.state.outputs.state == 'ok' }}
+      if: steps.state.outputs.state == 'ok'
       continue-on-error: ${{ steps.enforcement.outputs.blocking != 'true' }}
       env:
         GH_TOKEN: ${{ steps.check-token-oidc.outputs.CHECK_TOKEN || steps.check-token.outputs.token }}
@@ -340,7 +268,7 @@ runs:
         fi
 
     - name: Enforce the verdict
-      if: ${{ steps.enforcement.outputs.blocking == 'true' && steps.state.outputs.state == 'ok' }}
+      if: steps.enforcement.outputs.blocking == 'true' && steps.state.outputs.state == 'ok'
       working-directory: ${{ steps.workspace.outputs.directory }}
       shell: bash
       run: |

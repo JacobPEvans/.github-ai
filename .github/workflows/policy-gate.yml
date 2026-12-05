@@ -25,8 +25,10 @@
 # check while `blocking` is false - an advisory check has nothing to
 # require.
 #
-# One job reads the pull request diff, validates the router response, and publishes the verdict.
-# Router credentials and the App key are exposed only to the action steps that use them.
+# Two jobs. `review` calls the router on the untrusted pull request text and diff and
+# stages the verdict as an artifact. It holds no GitHub App key or App id. `gate` checks
+# the staged verdict against its schema, renders it, and posts the comment and check run.
+# Only `gate` holds the App key; the router key stays in `review`.
 #
 # This is a reusable workflow that can be called from other repositories.
 #
@@ -37,7 +39,7 @@
 # whole calling workflow for any consumer that grants read only, while
 # declaring `contents: read` alone would strip write from callers that do
 # grant it. Inheriting the caller's grant is the only shape that serves
-# both, so the job inherits it. The sticky comment step needs
+# both, so both jobs inherit it. The sticky comment step needs
 # `pull-requests: write` on the CALLING workflow; without it that step fails
 # and posts nothing, which is the documented advisory behaviour.
 
@@ -96,12 +98,12 @@ on:
         description: >-
           The router's OpenAI-compatible base URL, ending in /v1. A secret
           rather than a variable: run logs print step environments verbatim.
-          The Require the router secrets step fails closed if it's missing.
+          The job's first step fails closed if it's missing.
         required: false
       LLM_ROUTER_API_KEY:
         description: >-
-          Scoped router virtual key (never the router master key). The Require
-          the router secrets step fails closed if it's missing.
+          Scoped router virtual key (never the router master key). The job's
+          first step fails closed if it's missing.
         required: false
       NTFY_BASE_URL:
         description: >-
@@ -124,10 +126,18 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  gate:
-    name: Policy gate
+  review:
+    name: Review the diff
     runs-on: ${{ inputs.runner_label || 'self-hosted' }}
     timeout-minutes: ${{ github.event_name == 'pull_request' && 5 || 30 }}
+    # Names derived from the rubric. The policy values are the names this
+    # workflow has always used, so the policy path is unchanged.
+    env:
+      REVIEW_NAME: ${{ inputs.rubric == 'policy' && 'policy-gate' || format('{0}-review', inputs.rubric) }}
+      OVERRIDE_LABEL: ${{ inputs.rubric == 'policy' && 'policy-gate-override' || format('{0}-review-override', inputs.rubric) }}
+    outputs:
+      has_override: ${{ steps.policy-gate-review.outputs.has_override }}
+      verdict_status: ${{ steps.policy-gate-review.outputs.verdict_status }}
     steps:
       - name: Check the rubric name
         env:
@@ -160,23 +170,81 @@ jobs:
           sparse-checkout: |
             .github/scripts
             .github/actions/checkout-prompts
-            .github/actions/policy-gate
             .github/actions/rubric-verdict
+            .github/actions/policy-gate-review
           path: .ai-workflows
           persist-credentials: false
 
-      - name: Run policy gate action
-        id: policy-gate
-        uses: ./.ai-workflows/.github/actions/policy-gate
+      - name: Run the policy gate review action
+        id: policy-gate-review
+        uses: ./.ai-workflows/.github/actions/policy-gate-review
         with:
           rubric: ${{ inputs.rubric }}
           model: ${{ inputs.model }}
           max-diff-kb: ${{ inputs.max_diff_kb }}
           max-tokens: ${{ inputs.max_tokens }}
-          blocking: ${{ inputs.blocking }}
-          leak-advisory-end-date: ${{ env.LEAK_ADVISORY_END_DATE }}
+          handoff-dir: handoff
           llm-router-base-url: ${{ secrets.LLM_ROUTER_BASE_URL }}
           llm-router-api-key: ${{ secrets.LLM_ROUTER_API_KEY }}
+
+      - name: Upload the verdict handoff
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ${{ env.REVIEW_NAME }}-handoff-${{ github.run_id }}
+          path: handoff/verdict.json
+          if-no-files-found: ignore
+          retention-days: 1
+
+  gate:
+    name: Policy gate
+    needs: [review]
+    # Runs after a failed review too, so the check reports the failure rather than
+    # being skipped. The first step below fails the job when the review did not succeed.
+    if: always()
+    runs-on: ${{ inputs.runner_label || 'self-hosted' }}
+    timeout-minutes: ${{ github.event_name == 'pull_request' && 5 || 30 }}
+    env:
+      REVIEW_NAME: ${{ inputs.rubric == 'policy' && 'policy-gate' || format('{0}-review', inputs.rubric) }}
+      REVIEW_TITLE: ${{ inputs.rubric == 'security' && 'Security review' || inputs.rubric == 'leak' && 'Leak review' || inputs.rubric == 'semantic' && 'Semantic review' || inputs.rubric == 'code' && 'Code review' || 'Policy gate' }}
+      OVERRIDE_LABEL: ${{ inputs.rubric == 'policy' && 'policy-gate-override' || format('{0}-review-override', inputs.rubric) }}
+    steps:
+      - name: Require the review job to succeed
+        if: needs.review.result != 'success'
+        shell: bash
+        run: |
+          echo "::error::The review job did not succeed, so there is no verdict to publish."
+          exit 1
+
+      # Only this job checks out the trusted scripts it runs with the App token. It never
+      # checks out the pull request.
+      - name: Checkout ai-workflows scripts
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: JacobPEvans/.github-ai
+          ref: ${{ job.workflow_sha }}
+          sparse-checkout: |
+            .github/scripts
+            .github/actions/policy-gate-publish
+          path: .ai-workflows
+          persist-credentials: false
+
+      - name: Download the verdict handoff
+        if: needs.review.outputs.verdict_status == 'ok'
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: ${{ env.REVIEW_NAME }}-handoff-${{ github.run_id }}
+          path: handoff
+
+      - name: Run the policy gate publish action
+        uses: ./.ai-workflows/.github/actions/policy-gate-publish
+        with:
+          rubric: ${{ inputs.rubric }}
+          model: ${{ inputs.model }}
+          blocking: ${{ inputs.blocking }}
+          leak-advisory-end-date: ${{ env.LEAK_ADVISORY_END_DATE }}
+          handoff-dir: handoff
+          has-override: ${{ needs.review.outputs.has_override }}
+          verdict-status: ${{ needs.review.outputs.verdict_status }}
           ntfy-base-url: ${{ secrets.NTFY_BASE_URL }}
           gh-app-claude-bot-private-key: ${{ secrets.GH_APP_CLAUDE_BOT_PRIVATE_KEY }}
           gh-app-claude-bot-id: ${{ vars.GH_APP_CLAUDE_BOT_ID }}
