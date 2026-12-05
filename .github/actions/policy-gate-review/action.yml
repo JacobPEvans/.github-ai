@@ -1,0 +1,82 @@
+name: Policy gate review
+description: Request and stage one rubric verdict.
+inputs:
+  rubric:
+    description: Rubric to review.
+    required: true
+  model:
+    description: Router role alias.
+    required: true
+  max-diff-kb:
+    description: Diff size cap in KiB.
+    required: true
+  max-tokens:
+    description: Completion token ceiling.
+    required: true
+  handoff-dir:
+    description: Directory for the verdict handoff.
+    required: true
+  llm-router-base-url:
+    description: Router base URL ending in /v1.
+    required: true
+  llm-router-api-key:
+    description: Scoped router key.
+    required: true
+outputs:
+  has_override:
+    description: Whether the rubric override label is present.
+    value: ${{ steps.override.outputs.has_override }}
+  verdict_status:
+    description: Request status for this rubric.
+    value: ${{ steps.handoff.outputs.status }}
+runs:
+  using: composite
+  steps:
+    - name: Checkout prompt catalog
+      uses: ./.ai-workflows/.github/actions/checkout-prompts
+      with:
+        sparse-checkout: automation/ai-workflows-${{ inputs.rubric == 'policy' && 'policy-gate' || format('{0}-review', inputs.rubric) }}.prompt.yml
+
+    - name: Check for the override label
+      id: override
+      env:
+        HAS_OVERRIDE: >-
+          ${{ contains(github.event.pull_request.labels.*.name, inputs.rubric == 'policy' && 'policy-gate-override' || format('{0}-review-override', inputs.rubric)) }}
+      shell: bash
+      run: echo "has_override=$HAS_OVERRIDE" >> "$GITHUB_OUTPUT"
+
+    - name: Request the rubric verdict
+      id: verdict
+      if: ${{ steps.override.outputs.has_override != 'true' }}
+      uses: ./.ai-workflows/.github/actions/rubric-verdict
+      with:
+        rubric: ${{ inputs.rubric }}
+        prompt-name: ${{ inputs.rubric == 'policy' && 'policy-gate' || format('{0}-review', inputs.rubric) }}
+        model: ${{ inputs.model }}
+        endpoint: ${{ inputs.llm-router-base-url }}
+        token: ${{ inputs.llm-router-api-key }}
+        base-sha: ${{ github.event.pull_request.base.sha }}
+        head-sha: ${{ github.event.pull_request.head.sha }}
+        max-diff-kb: ${{ inputs.max-diff-kb }}
+        max-tokens: ${{ inputs.max-tokens }}
+        pr-title: ${{ github.event.pull_request.title }}
+        pr-body: ${{ github.event.pull_request.body }}
+
+    - name: Stage the verdict for the gate job
+      id: handoff
+      env:
+        HAS_OVERRIDE: ${{ steps.override.outputs.has_override }}
+        VERDICT_OUTCOME: ${{ steps.verdict.outputs.outcome }}
+        RESPONSE_FILE: ${{ steps.verdict.outputs.response-file }}
+        HANDOFF_DIR: ${{ inputs.handoff-dir }}
+      shell: bash
+      run: |
+        mkdir -p "$HANDOFF_DIR"
+        if [ "$HAS_OVERRIDE" = "true" ]; then
+          echo "status=override" >> "$GITHUB_OUTPUT"
+        elif [ "$VERDICT_OUTCOME" = "success" ]; then
+          cp "$RESPONSE_FILE" "$HANDOFF_DIR/verdict.json"
+          echo "status=ok" >> "$GITHUB_OUTPUT"
+        else
+          echo "status=router-request-failed" >> "$GITHUB_OUTPUT"
+        fi
