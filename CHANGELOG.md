@@ -5,6 +5,14 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/),
 and this project adheres to [Semantic Versioning](https://semver.org/).
 
+## [2.100.0](https://github.com/JacobPEvans/.github-ai/compare/v2.99.0...v2.100.0) (2026-12-05)
+
+
+### Bug Fixes
+
+* follow the prompt catalog major version tag ([#407](https://github.com/JacobPEvans/.github-ai/issues/407)) ([08a5792](https://github.com/JacobPEvans/.github-ai/commit/08a5792e36ea8b0277b3ee70df0aeebd97986c24))
+* narrow the grants of the thread resolver and the post-merge suite ([#403](https://github.com/JacobPEvans/.github-ai/issues/403)) ([142fc07](https://github.com/JacobPEvans/.github-ai/commit/142fc073bde47ba441fea1166eb8c6f3035be628))
+
 ## [2.99.0](https://github.com/JacobPEvans/.github-ai/compare/v2.98.0...v2.99.0) (2026-12-05)
 
 
