@@ -9,6 +9,8 @@ const { join } = require('path');
 const workflow = (name) => Bun.YAML.parse(readFileSync(join('.github', 'workflows', name), 'utf8'));
 const prompt = (name) => Bun.YAML.parse(readFileSync(join('.ai-llm-prompts', 'automation', `ai-workflows-${name}-review.prompt.yml`), 'utf8'));
 const policyGate = workflow('policy-gate.yml');
+const policyGateAction = Bun.YAML.parse(readFileSync(join('.github', 'actions', 'policy-gate', 'action.yml'), 'utf8'));
+const policyGateSteps = policyGateAction.runs.steps;
 
 const rubrics = {
   security: {
@@ -45,7 +47,7 @@ test('policy-gate.yml validates the rubric against every rubric it supports', ()
 });
 
 test('policy-gate.yml passes the selected rubric to the shared verdict action', () => {
-  const verdict = workflow('policy-gate.yml').jobs.review.steps.find(({ id }) => id === 'verdict');
+  const verdict = policyGateSteps.find(({ id }) => id === 'verdict');
   expect(verdict.uses).toBe('./.ai-workflows/.github/actions/rubric-verdict');
   expect(verdict.with.rubric).toBe('${{ inputs.rubric }}');
   const action = Bun.YAML.parse(readFileSync(join('.github', 'actions', 'rubric-verdict', 'action.yml'), 'utf8'));
@@ -54,7 +56,7 @@ test('policy-gate.yml passes the selected rubric to the shared verdict action', 
 });
 
 function enforcementMode(rubric, today, blocking = true) {
-  const step = policyGate.jobs.gate.steps.find(({ id }) => id === 'enforcement');
+  const step = policyGateSteps.find(({ id }) => id === 'enforcement');
   const dir = mkdtempSync(join(tmpdir(), 'policy-gate-enforcement-'));
   try {
     const bin = join(dir, 'bin');
@@ -84,7 +86,7 @@ function enforcementMode(rubric, today, blocking = true) {
 }
 
 function conclusionFor(reviewName, blocking) {
-  const step = policyGate.jobs.gate.steps.find(({ name }) => name === 'Post the verdict check run');
+  const step = policyGateSteps.find(({ name }) => name === 'Post the verdict check run');
   const dir = mkdtempSync(join(tmpdir(), 'policy-gate-conclusion-'));
   try {
     const helperDir = join(dir, '.ai-workflows', '.github', 'scripts', 'shared');
@@ -102,6 +104,7 @@ function conclusionFor(reviewName, blocking) {
         BLOCKING: String(blocking),
         CHECK_HEAD_SHA: 'a'.repeat(40),
         CHECK_CONCLUSION_FILE: conclusion,
+        GITHUB_WORKSPACE: dir,
       },
     });
 
@@ -115,10 +118,10 @@ function conclusionFor(reviewName, blocking) {
 test('the leak deadline is one UTC value shared by enforcement and the report', () => {
   expect(policyGate.env.LEAK_ADVISORY_END_DATE).toBe('2026-11-23');
 
-  const enforcement = policyGate.jobs.gate.steps.find(({ id }) => id === 'enforcement');
-  const render = policyGate.jobs.gate.steps.find(({ name }) => name === 'Render the verdict');
-  const check = policyGate.jobs.gate.steps.find(({ name }) => name === 'Post the verdict check run');
-  const enforce = policyGate.jobs.gate.steps.find(({ name }) => name === 'Enforce the verdict');
+  const enforcement = policyGateSteps.find(({ id }) => id === 'enforcement');
+  const render = policyGateSteps.find(({ name }) => name === 'Render the verdict');
+  const check = policyGateSteps.find(({ name }) => name === 'Post the verdict check run');
+  const enforce = policyGateSteps.find(({ name }) => name === 'Enforce the verdict');
   const renderer = readFileSync(join('.github', 'scripts', 'policy-gate', 'render.sh'), 'utf8');
 
   expect(enforcement.run).toContain('$LEAK_ADVISORY_END_DATE');
