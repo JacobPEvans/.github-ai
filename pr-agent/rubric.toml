@@ -56,8 +56,8 @@ Estate rules — request changes on any violation, citing the hunk:
   skipped checks. Fix the underlying problem instead of silencing it.
 - Public disclosure: flag internal hostnames, IPs, ports, or private topology;
   a real-value-to-placeholder scrub mapping written out in the PR text; and
-  "why"/roadmap narrative in committed text. Flag any mention of the operator's
-  private screen-recording tool by name; refer to it only as "a private tool".
+  "why"/roadmap narrative in committed text. Flag the name of any of the
+  operator's private tools; refer to one only as "a private tool".
 - No secrets: flag secrets, tokens, or keys in the diff; `printenv`/`env`/`set`
   dumps in scripts or CI steps; and secrets written to disk.
 - Git-flow safety: flag a pull request whose head branch is `main` or `develop`.
