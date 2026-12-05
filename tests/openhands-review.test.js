@@ -22,6 +22,12 @@ test('openhands-review sends every model request to the router with the private 
   expect(source).not.toContain('OSS');
 });
 
+test('openhands-review enables uv caching on its self-hosted runner', () => {
+  const setupUv = review.steps.find((step) => step.uses?.startsWith('astral-sh/setup-uv@'));
+
+  expect(setupUv.with['enable-cache']).toBe(true);
+});
+
 test('openhands-review never gives a fork head the router key', () => {
   expect(workflow.permissions).toEqual({});
   expect(review.if).toContain('github.event.pull_request.head.repo.full_name == github.repository');
