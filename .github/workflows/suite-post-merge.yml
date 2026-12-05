@@ -31,14 +31,15 @@ on:
         default: ""
   workflow_dispatch:
 
-# Workflow-level permissions set the maximum for all jobs.
-# permissions: {} silently skips all jobs in cross-repo calls.
+# Each job carries its own grant: a job with no grant is silently skipped in a cross-repo call.
 permissions:
-  contents: write
-  pull-requests: write
+  contents: read
 
 jobs:
   docs-review:
+    permissions:
+      contents: write
+      pull-requests: write
     uses: ./.github/workflows/cc-post-merge-docs-review.yml
     with:
       runner_label: ${{ inputs.runner_label || 'ubuntu-24.04' }}
@@ -46,6 +47,9 @@ jobs:
     secrets: inherit
 
   tests-review:
+    permissions:
+      contents: write
+      pull-requests: write
     uses: ./.github/workflows/cc-post-merge-tests.yml
     with:
       runner_label: ${{ inputs.runner_label || 'ubuntu-24.04' }}
