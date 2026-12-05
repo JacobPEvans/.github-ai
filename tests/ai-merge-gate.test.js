@@ -131,6 +131,7 @@ test('the final check waits for every required job and only accepts draft skips'
       env: {
         IS_DRAFT: String(scenario.draft),
         REPO_PRIVATE: String(scenario.private ?? false),
+        IS_PROMOTION: String(scenario.promotion ?? false),
         ROUTER_AVAILABLE: 'true',
         GITLEAKS_RESULT: gitleaks,
         LEAK_RESULT: leak,
@@ -141,4 +142,16 @@ test('the final check waits for every required job and only accepts draft skips'
     });
     expect(result.status, scenario.name).toBe(scenario.exit_code);
   }
+});
+
+test('promotions from develop or promote/<version> in the same repository skip the semantic review and the size gate', () => {
+  const size = workflow('pr-size-gate.yml').jobs['pr-size'].if;
+  for (const condition of [gate.jobs.semantic.if, size, gate.jobs.gate.env.IS_PROMOTION]) {
+    expect(condition).toContain("startsWith(github.event.pull_request.head.ref, 'promote/')");
+    expect(condition).toContain("github.event.pull_request.head.ref == 'develop'");
+    expect(condition).toContain('github.event.pull_request.head.repo.full_name == github.repository');
+    expect(condition).toContain("github.event.pull_request.base.ref == 'main'");
+  }
+  expect(gate.jobs.leak.if).not.toContain('promote/');
+  expect(gate.jobs.security.if).not.toContain('promote/');
 });

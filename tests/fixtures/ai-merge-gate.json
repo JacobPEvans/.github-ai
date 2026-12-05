@@ -83,6 +83,33 @@
       "draft": false,
       "results": ["success", "success", "success", "success", "failure"],
       "exit_code": 1
+    },
+    {
+      "name": "promotion semantic skip",
+      "draft": false,
+      "promotion": true,
+      "results": ["success", "success", "success", "skipped", "skipped"],
+      "exit_code": 0
+    },
+    {
+      "name": "promotion security skip",
+      "draft": false,
+      "promotion": true,
+      "results": ["success", "success", "skipped", "skipped", "skipped"],
+      "exit_code": 1
+    },
+    {
+      "name": "promotion semantic failure",
+      "draft": false,
+      "promotion": true,
+      "results": ["success", "success", "success", "failure", "skipped"],
+      "exit_code": 1
+    },
+    {
+      "name": "non-promotion semantic skip",
+      "draft": false,
+      "results": ["success", "success", "success", "skipped", "success"],
+      "exit_code": 1
     }
   ]
 }

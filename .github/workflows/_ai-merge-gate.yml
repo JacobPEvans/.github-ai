@@ -130,7 +130,12 @@ jobs:
   semantic:
     name: Semantic review
     needs: router
-    if: needs.router.outputs.available == 'true'
+    if: >-
+      needs.router.outputs.available == 'true' &&
+      !(github.event.pull_request.base.ref == 'main' &&
+        github.event.pull_request.head.repo.full_name == github.repository &&
+        (github.event.pull_request.head.ref == 'develop' ||
+         startsWith(github.event.pull_request.head.ref, 'promote/')))
     uses: ./.github/workflows/policy-gate.yml
     permissions:
       contents: read
@@ -150,7 +155,12 @@ jobs:
   code:
     name: Code review
     needs: router
-    if: needs.router.outputs.available == 'true'
+    if: >-
+      needs.router.outputs.available == 'true' &&
+      !(github.event.pull_request.base.ref == 'main' &&
+        github.event.pull_request.head.repo.full_name == github.repository &&
+        (github.event.pull_request.head.ref == 'develop' ||
+         startsWith(github.event.pull_request.head.ref, 'promote/')))
     uses: ./.github/workflows/policy-gate.yml
     permissions:
       contents: read
@@ -188,6 +198,8 @@ jobs:
       SECURITY_RESULT: ${{ needs.security.result }}
       SEMANTIC_RESULT: ${{ needs.semantic.result }}
       SIZE_RESULT: ${{ needs.size.result }}
+      # Promotions carry pull requests that each passed the semantic review.
+      IS_PROMOTION: ${{ github.event.pull_request.base.ref == 'main' && github.event.pull_request.head.repo.full_name == github.repository && (github.event.pull_request.head.ref == 'develop' || startsWith(github.event.pull_request.head.ref, 'promote/')) }}
       GH_TOKEN: ${{ github.token }}
       HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
     steps:
@@ -215,6 +227,9 @@ jobs:
           set -euo pipefail
           if [[ "$REPO_PRIVATE" == "true" && "$LEAK_RESULT" == "skipped" ]]; then
             LEAK_RESULT=success
+          fi
+          if [[ "$IS_PROMOTION" == "true" && "$SEMANTIC_RESULT" == "skipped" ]]; then
+            SEMANTIC_RESULT=success
           fi
           for result in "$GITLEAKS_RESULT" "$LEAK_RESULT" "$SECURITY_RESULT" "$SEMANTIC_RESULT"; do
             case "$result" in
