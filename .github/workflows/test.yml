@@ -1,13 +1,6 @@
 name: Tests
 on:
-  pull_request:
-    types: [opened, edited, reopened, synchronize]
-    paths:
-      - '.github/actions/**'
-      - '.github/scripts/**'
-      - '.github/workflows/**'
-      - 'tests/**'
-      - 'package.json'
+  workflow_call:
   push:
     branches: [main]
     paths:
@@ -18,7 +11,8 @@ on:
       - 'package.json'
   workflow_dispatch:
 concurrency:
-  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  # A fixed prefix: in a called run `github.workflow` names the caller, whose group this must not share.
+  group: tests-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
 permissions:
   contents: read
