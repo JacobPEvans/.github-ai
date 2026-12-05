@@ -133,18 +133,20 @@ jobs:
           } > pr-repo/.agents/skills/org-review-guide.md
           test "$(wc -l < pr-repo/.agents/skills/org-review-guide.md)" -gt 10
 
-      - name: Set up Python
-        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7
+      # uv fetches Python and the SDK in parallel, which leaves the job's time to the review.
+      - name: Set up uv
+        uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2 # v10.3.3
         with:
           # The SDK's pinned litellm range supports Python below 3.15 only.
           python-version: "3.14"
+          activate-environment: true
 
       - name: Install the OpenHands SDK
         run: |
           set -euo pipefail
           command -v gh >/dev/null || { echo "::error::The runner has no gh command, which the reviewer uses to post its review"; exit 1; }
           # lmnr comes from the SDK's own pinned range; a separate pin conflicts with it.
-          python -m pip install --disable-pip-version-check --quiet "openhands-sdk==1.64.1" "openhands-tools==1.64.1"
+          uv pip install --quiet "openhands-sdk==1.64.1" "openhands-tools==1.64.1"
 
       - name: Run the OpenHands review
         working-directory: pr-repo
