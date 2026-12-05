@@ -1,5 +1,5 @@
 name: Checkout prompt catalog
-description: Checkout prompt files from the pinned prompt catalog release.
+description: Checkout prompt files from the latest release in the prompt catalog's major version.
 inputs:
   sparse-checkout:
     description: Sparse-checkout path or paths for the prompt files needed by the caller.
@@ -15,8 +15,7 @@ runs:
       uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       with:
         repository: jpe-ai-agents/ai-llm-prompts
-        # renovate: datasource=github-tags depName=jpe-ai-agents/ai-llm-prompts
-        ref: 016740018ad2053fe9dda47897ec5483a12bec00  # v1.159.7
+        ref: v1
         sparse-checkout: ${{ inputs.sparse-checkout }}
         sparse-checkout-cone-mode: false
         path: ${{ inputs.path }}
