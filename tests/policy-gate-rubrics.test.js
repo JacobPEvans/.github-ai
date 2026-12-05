@@ -188,7 +188,7 @@ test('security: required first-party caller permissions pass while broader grant
 
 test('semantic: promotion aggregates pass omissions while non-promotions and mismatches remain checked', () => {
   const content = prompt('semantic').messages.find(({ role }) => role === 'system').content;
-  expect(content).toContain('For a develop-to-main promotion PR (for example, chore: promote develop to main), omitted_behavior passes for aggregated changes from already-reviewed merged PRs without requiring an itemized list.');
+  expect(content).toContain('For a promotion PR (head promote/<version>, base main; for example, chore(release): promote 1.2.3 to main), omitted_behavior passes for aggregated changes from already-reviewed merged PRs without requiring an itemized list.');
   expect(content).toContain('A non-promotion PR that omits a changed behavior still fails omitted_behavior, and claim_mismatch still applies to every PR.');
 });
 

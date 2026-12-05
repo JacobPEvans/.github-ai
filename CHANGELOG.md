@@ -5,6 +5,13 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/),
 and this project adheres to [Semantic Versioning](https://semver.org/).
 
+## [2.98.0](https://github.com/JacobPEvans/.github-ai/compare/v2.97.0...v2.98.0) (2026-12-05)
+
+
+### Bug Fixes
+
+* **pr-size:** skip the size gate on promote/&lt;version&gt; promotions ([#399](https://github.com/JacobPEvans/.github-ai/issues/399)) ([d88cbcc](https://github.com/JacobPEvans/.github-ai/commit/d88cbcc7bc8a733b1eebd19ca141f05a5a5c5b11))
+
 ## [2.97.0](https://github.com/JacobPEvans/.github-ai/compare/v2.96.0...v2.97.0) (2026-12-01)
 
 

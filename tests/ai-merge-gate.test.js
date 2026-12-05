@@ -142,3 +142,11 @@ test('the final check waits for every required job and only accepts draft skips'
     expect(result.status, scenario.name).toBe(scenario.exit_code);
   }
 });
+
+test('the size gate skips same-repository promotions from develop or promote/<version> into main', () => {
+  const condition = workflow('pr-size-gate.yml').jobs['pr-size'].if;
+  expect(condition).toContain("startsWith(github.event.pull_request.head.ref, 'promote/')");
+  expect(condition).toContain("github.event.pull_request.head.ref == 'develop'");
+  expect(condition).toContain('github.event.pull_request.head.repo.full_name == github.repository');
+  expect(condition).toContain("github.event.pull_request.base.ref == 'main'");
+});
