@@ -23,7 +23,7 @@ Every `.js` script in `.github/scripts/` must have a corresponding test in `test
 ## Adding a New Reusable Workflow
 
 1. Create `.github/workflows/<name>.yml` — the reusable workflow
-2. Add the prompt to `dryvist/ai-llm-prompts` under `automation/`, release it, and pin the immutable release commit here
+2. Add the prompt to `jpe-ai-agents/ai-llm-prompts` under `automation/` and release it; workflows read its `v1` tag
 3. If the workflow needs scripts >5 lines, extract to `.github/scripts/<name>/<script>.js`
 
 ### Workflow Template
