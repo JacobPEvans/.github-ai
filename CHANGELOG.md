@@ -5,6 +5,13 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/),
 and this project adheres to [Semantic Versioning](https://semver.org/).
 
+## [2.99.0](https://github.com/JacobPEvans/.github-ai/compare/v2.98.0...v2.99.0) (2026-12-05)
+
+
+### Bug Fixes
+
+* **openhands-review:** set up Python and the SDK with uv ([#401](https://github.com/JacobPEvans/.github-ai/issues/401)) ([08b0b57](https://github.com/JacobPEvans/.github-ai/commit/08b0b57322d970e37879c856102dc603bf8e5953))
+
 ## [2.98.0](https://github.com/JacobPEvans/.github-ai/compare/v2.97.0...v2.98.0) (2026-12-05)
 
 
