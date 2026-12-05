@@ -163,14 +163,14 @@ test('the verdict token is minted after validation and action outputs retain the
   expect(names.indexOf('Mint the check-run token')).toBeGreaterThan(names.indexOf('Validate the verdict'));
   expect(names.at(-1)).toBe('Enforce the verdict');
   const requestFailure = step(actionSteps, 'Require the review job to succeed');
-  expect(requestFailure.if).toBe("${{ !cancelled() && steps.verdict.outcome == 'failure' }}");
+  expect(requestFailure.if).toBe('${{ failure() }}');
   expect(requestFailure.if).not.toContain('steps.verdict.outputs.outcome');
   expect(action.outputs.has_override.value).toBe('${{ steps.override.outputs.has_override }}');
   expect(action.outputs.verdict_status.value).toBe('${{ steps.handoff.outputs.status }}');
 
   const validate = step(actionSteps, 'Validate the verdict');
   expect(validate['continue-on-error']).toBe(true);
-  expect(validate.if).toContain('!cancelled()');
+  expect(validate.if).toBe("${{ steps.handoff.outputs.status == 'ok' }}");
   for (const name of ['Read the check-run token from OpenBao', 'Mint the check-run token']) {
     expect(step(actionSteps, name)['continue-on-error']).toBe(true);
   }
@@ -179,6 +179,42 @@ test('the verdict token is minted after validation and action outputs retain the
   );
   expect(step(actionSteps, 'Post sticky comment').if).toContain("steps.gateway.outcome == 'failure'");
   expect(action.inputs['leak-advisory-end-date'].default).toBe(workflow.env.LEAK_ADVISORY_END_DATE);
+});
+
+test('policy-gate composite steps keep the original gate conditions', () => {
+  const originalConditions = [
+    ['Stage the verdict for the gate job', undefined],
+    ['Require the review job to succeed', '${{ failure() }}'],
+    ['Validate the verdict', "${{ steps.handoff.outputs.status == 'ok' }}"],
+    ['Settle the verdict state', undefined],
+    ['Set verdict enforcement mode', "${{ steps.state.outputs.state == 'ok' }}"],
+    ['Find the OpenBao check-token role', "${{ steps.state.outputs.state != 'override' }}"],
+    ['Read the check-run token from OpenBao', "${{ steps.check-role.outputs.addr != '' }}"],
+    [
+      'Mint the check-run token',
+      "${{ steps.state.outputs.state != 'override' && steps.check-token-oidc.outputs.CHECK_TOKEN == '' }}",
+    ],
+    ['Record which path minted the check-run token', "${{ steps.state.outputs.state != 'override' }}"],
+    [
+      'Report gateway unavailability',
+      "${{ steps.state.outputs.state == 'router-request-failed' || steps.state.outputs.state == 'invalid-response' || steps.state.outputs.state == 'truncated-response' }}",
+    ],
+    [
+      'Render the verdict',
+      "${{ steps.state.outputs.state == 'ok' || steps.state.outputs.state == 'override' }}",
+    ],
+    ['Post sticky comment', "${{ !cancelled() && (success() || steps.gateway.outcome == 'failure') }}"],
+    ['Publish the override audit line', "${{ steps.state.outputs.state == 'override' }}"],
+    ['Post the verdict check run', "${{ steps.state.outputs.state == 'ok' }}"],
+    [
+      'Enforce the verdict',
+      "${{ steps.enforcement.outputs.blocking == 'true' && steps.state.outputs.state == 'ok' }}",
+    ],
+  ];
+
+  for (const [name, expectedIf] of originalConditions) {
+    expect(step(actionSteps, name).if).toBe(expectedIf);
+  }
 });
 
 test('per-rubric state uses unique runner-temp files and only trusted scripts execute', () => {

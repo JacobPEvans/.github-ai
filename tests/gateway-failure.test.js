@@ -361,9 +361,9 @@ describe('gateway wiring in the workflows', () => {
     expect(oidc.with.role).toBe('${{ steps.check-role.outputs.role }}');
     expect(oidc.with.secrets).toContain('github/token/${{ steps.check-role.outputs.role }} token | CHECK_TOKEN');
     expect(policyGateStep('Find the OpenBao check-token role').run).toContain('role=gate-checks-${OWNER,,}');
-    expect(mint.if).toBe("${{ !cancelled() && steps.state.outputs.state != 'override' && steps.check-token-oidc.outputs.CHECK_TOKEN == '' }}");
+    expect(mint.if).toBe("${{ steps.state.outputs.state != 'override' && steps.check-token-oidc.outputs.CHECK_TOKEN == '' }}");
     expect(policyGateStep('Record which path minted the check-run token').run).toContain('GITHUB_STEP_SUMMARY');
-    expect(verdict.if).toBe("${{ !cancelled() && steps.state.outputs.state == 'ok' }}");
+    expect(verdict.if).toBe("${{ steps.state.outputs.state == 'ok' }}");
     expect(verdict.run).toContain('check-run.sh" update');
     expect(verdict.run).toContain('check-run.sh" upsert');
     expect(verdict.run).toContain('policy-gate: cannot update the check run without an App token');

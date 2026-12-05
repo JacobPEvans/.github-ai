@@ -99,7 +99,6 @@ runs:
 
     - name: Stage the verdict for the gate job
       id: handoff
-      if: ${{ !cancelled() }}
       env:
         HAS_OVERRIDE: ${{ steps.override.outputs.has_override }}
         VERDICT_OUTCOME: ${{ steps.verdict.outputs.outcome || steps.verdict.outcome }}
@@ -117,7 +116,7 @@ runs:
         fi
 
     - name: Require the review job to succeed
-      if: ${{ !cancelled() && steps.verdict.outcome == 'failure' }}
+      if: ${{ failure() }}
       shell: bash
       run: |
         echo "::error::The rubric request did not succeed, so there is no verdict to publish."
@@ -125,7 +124,7 @@ runs:
 
     - name: Validate the verdict
       id: valid
-      if: ${{ !cancelled() && steps.handoff.outputs.status == 'ok' }}
+      if: ${{ steps.handoff.outputs.status == 'ok' }}
       continue-on-error: true
       env:
         GH_TOKEN: ${{ github.token }}
@@ -136,7 +135,6 @@ runs:
 
     - name: Settle the verdict state
       id: state
-      if: ${{ !cancelled() }}
       env:
         HAS_OVERRIDE: ${{ steps.override.outputs.has_override }}
         REVIEW_STATUS: ${{ steps.handoff.outputs.status }}
@@ -164,7 +162,7 @@ runs:
 
     - name: Set verdict enforcement mode
       id: enforcement
-      if: ${{ !cancelled() && steps.state.outputs.state == 'ok' }}
+      if: ${{ steps.state.outputs.state == 'ok' }}
       env:
         RUBRIC: ${{ inputs.rubric }}
         BLOCKING: ${{ inputs.blocking }}
@@ -186,7 +184,7 @@ runs:
 
     - name: Find the OpenBao check-token role
       id: check-role
-      if: ${{ !cancelled() && steps.state.outputs.state != 'override' }}
+      if: ${{ steps.state.outputs.state != 'override' }}
       env:
         OWNER: ${{ github.repository_owner }}
       shell: bash
@@ -198,7 +196,7 @@ runs:
 
     - name: Read the check-run token from OpenBao
       id: check-token-oidc
-      if: ${{ !cancelled() && steps.check-role.outputs.addr != '' }}
+      if: ${{ steps.check-role.outputs.addr != '' }}
       continue-on-error: true
       uses: hashicorp/vault-action@892a26828f195e65540a40b4768ae4571f51ebfc # v4.0.0
       with:
@@ -214,7 +212,7 @@ runs:
 
     - name: Mint the check-run token
       id: check-token
-      if: ${{ !cancelled() && steps.state.outputs.state != 'override' && steps.check-token-oidc.outputs.CHECK_TOKEN == '' }}
+      if: ${{ steps.state.outputs.state != 'override' && steps.check-token-oidc.outputs.CHECK_TOKEN == '' }}
       continue-on-error: true
       uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3
       with:
@@ -223,7 +221,7 @@ runs:
         permission-checks: write
 
     - name: Record which path minted the check-run token
-      if: ${{ !cancelled() && steps.state.outputs.state != 'override' }}
+      if: ${{ steps.state.outputs.state != 'override' }}
       env:
         FROM_OIDC: ${{ steps.check-token-oidc.outputs.CHECK_TOKEN != '' }}
         FROM_KEY: ${{ steps.check-token.outputs.token != '' }}
@@ -235,7 +233,7 @@ runs:
 
     - name: Report gateway unavailability
       id: gateway
-      if: ${{ !cancelled() && (steps.state.outputs.state == 'router-request-failed' || steps.state.outputs.state == 'invalid-response' || steps.state.outputs.state == 'truncated-response') }}
+      if: ${{ steps.state.outputs.state == 'router-request-failed' || steps.state.outputs.state == 'invalid-response' || steps.state.outputs.state == 'truncated-response' }}
       env:
         NTFY_BASE_URL: ${{ inputs.ntfy-base-url }}
         RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
@@ -262,7 +260,7 @@ runs:
 
     - name: Render the verdict
       id: render
-      if: ${{ !cancelled() && (steps.state.outputs.state == 'ok' || steps.state.outputs.state == 'override') }}
+      if: ${{ steps.state.outputs.state == 'ok' || steps.state.outputs.state == 'override' }}
       env:
         RESPONSE_FILE: ${{ steps.workspace.outputs.directory }}/verdict.json
         MODEL: ${{ inputs.model }}
@@ -292,7 +290,7 @@ runs:
           await run({ github, context, core });
 
     - name: Publish the override audit line
-      if: ${{ !cancelled() && steps.state.outputs.state == 'override' }}
+      if: ${{ steps.state.outputs.state == 'override' }}
       env:
         BASE_URL: ${{ inputs.ntfy-base-url }}
         PR_URL: ${{ github.event.pull_request.html_url }}
@@ -312,7 +310,7 @@ runs:
           --data "$ACTOR overrode the policy gate on $PR_URL" || true
 
     - name: Post the verdict check run
-      if: ${{ !cancelled() && steps.state.outputs.state == 'ok' }}
+      if: ${{ steps.state.outputs.state == 'ok' }}
       continue-on-error: ${{ steps.enforcement.outputs.blocking != 'true' }}
       env:
         GH_TOKEN: ${{ steps.check-token-oidc.outputs.CHECK_TOKEN || steps.check-token.outputs.token }}
@@ -342,7 +340,7 @@ runs:
         fi
 
     - name: Enforce the verdict
-      if: ${{ !cancelled() && steps.enforcement.outputs.blocking == 'true' && steps.state.outputs.state == 'ok' }}
+      if: ${{ steps.enforcement.outputs.blocking == 'true' && steps.state.outputs.state == 'ok' }}
       working-directory: ${{ steps.workspace.outputs.directory }}
       shell: bash
       run: |
