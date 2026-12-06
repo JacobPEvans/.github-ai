@@ -128,12 +128,24 @@ test('the leak review runs on public repos only', () => {
   expect(gate.jobs.gate.env.REPO_PRIVATE).toBe('$' + '{{ github.event.repository.private }}');
 });
 
+test('the gate fails when a pull request closes without merging', () => {
+  for (const name of ['_ai-merge-gate.yml', '_ai-merge-gate-oidc.yml']) {
+    const reusable = workflow(name);
+    const steps = reusable.jobs.gate.steps;
+    expect(steps[0].if, `${name}:gate:first step`).toBe('github.event.action == \'closed\'');
+    expect(steps[0].run, `${name}:gate:first step`).toContain('exit 1');
+    for (const [index, step] of steps.entries()) {
+      if (index > 0) expect(step.if, `${name}:gate:step ${index}`).toBeUndefined();
+    }
+  }
+});
+
 test('the final check waits for every required job and only accepts draft skips', () => {
   const final = gate.jobs.gate;
   expect(final.needs).toEqual(fixture.required_jobs);
-  expect(final.if).toBe("always() && github.event.action != 'closed'");
-  expect(final.steps[0].run).toContain('copilot');
-  const script = final.steps[1].run;
+  expect(final.if).toBe("always() && (github.event.action != 'closed' || !github.event.pull_request.merged)");
+  expect(final.steps[1].run).toContain('copilot');
+  const script = final.steps[2].run;
   expect(script).toContain('failure|cancelled)');
   expect(script).toContain('skipped)');
   expect(script).toContain('IS_DRAFT');

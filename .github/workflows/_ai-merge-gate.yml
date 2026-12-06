@@ -178,7 +178,7 @@ jobs:
 
   gate:
     name: AI Merge Gate
-    if: always() && github.event.action != 'closed'
+    if: always() && (github.event.action != 'closed' || !github.event.pull_request.merged)
     needs: [gitleaks, router, leak, security, semantic, size]
     # Needs no router or OpenBao: a hosted runner keeps it from queueing behind the self-hosted review pool.
     runs-on: ubuntu-24.04
@@ -198,6 +198,11 @@ jobs:
       GH_TOKEN: ${{ github.token }}
       HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
     steps:
+      - name: Fail a pull request closed without merging
+        if: github.event.action == 'closed'
+        run: |
+          echo "::error::The pull request closed without merging. Its reviews were cancelled, so this commit is not approved."
+          exit 1
       - name: Verify Copilot agent checks
         run: |
           # The API occasionally returns a transient HTML error page; piping it
