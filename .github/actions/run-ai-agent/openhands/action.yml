@@ -30,14 +30,6 @@ inputs:
       timeout, so a long run fails with a message instead of being cancelled by the job timeout.
     required: false
     default: "25"
-  github_token:
-    description: GitHub token passed to OpenHands.
-    required: false
-    default: ""
-  head_branch:
-    description: Target branch used by the publisher.
-    required: false
-    default: ""
   keep_edits_at_time_limit:
     description: >-
       'true' ends the step successfully when the time limit stops the agent, so the caller publishes the edits made
@@ -77,8 +69,6 @@ runs:
         PYTHONPATH: ""
         TIME_LIMIT_MINUTES: ${{ inputs.time_limit_minutes }}
         KEEP_EDITS: ${{ inputs.keep_edits_at_time_limit }}
-        GH_TOKEN: ${{ inputs.github_token || github.token }}
-        HEAD_BRANCH: ${{ inputs.head_branch }}
       run: |
         set -euo pipefail
         printf '%s' "$PROMPT" > "$RUNNER_TEMP/openhands_prompt.md"

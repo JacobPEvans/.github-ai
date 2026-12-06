@@ -1,8 +1,8 @@
 // Commit Claude's working-tree changes to the failing PR's branch. Thin wrapper
 // over the shared verified-commit helper (App-token createCommitOnBranch →
 // GitHub-VERIFIED, satisfies required_signatures, re-triggers CI). See
-// actions/run-ai-agent/openhands/publish.js and docs/PATTERNS.md "Verified Commit & PR Pattern".
-const { commitToBranch } = require('../../actions/run-ai-agent/openhands/publish.js');
+// shared/verified-commit.js and docs/PATTERNS.md "Verified Commit & PR Pattern".
+const { commitToBranch } = require('../shared/verified-commit.js');
 
 module.exports = async ({ github, context, core }) => {
   // The fix was made from the head the fix job checked out (FIX_BASE_SHA). If

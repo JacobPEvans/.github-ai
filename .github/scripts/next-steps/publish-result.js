@@ -1,6 +1,6 @@
 const { execFileSync } = require('child_process');
 const fs = require('fs');
-const { openPr } = require('../../actions/run-ai-agent/openhands/publish.js');
+const { openPr } = require('../shared/verified-commit.js');
 
 const TYPES = new Set(['bug', 'chore', 'docs', 'ci', 'test', 'refactor', 'perf']);
 const SIZES = new Set(['size:xs', 'size:s']);

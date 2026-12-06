@@ -5,7 +5,7 @@
 // force-push and no replacement pull request. If there is nothing to publish, or the head moved since it was read,
 // the run fails and the pull request is left as it was.
 
-const { mergeToBranch } = require('../../actions/run-ai-agent/openhands/publish.js');
+const { mergeToBranch } = require('../shared/verified-commit.js');
 
 async function publish({ github, context, core, number, merge = mergeToBranch }) {
   const { owner, repo } = context.repo;
