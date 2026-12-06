@@ -23,9 +23,9 @@ const { execFileSync } = require('child_process');
 // "Command failed: git add ..." with no cause. Re-throw with stderr + exit code
 // folded into the message so CI logs show WHY git failed (e.g. index.lock,
 // embedded-repo refusal, pathspec error) instead of an opaque command string.
-const git = (args, encoding = 'utf8') => {
+const git = (args, encoding = 'utf8', extraEnv = {}) => {
   try {
-    return execFileSync('git', args, { encoding });
+    return execFileSync('git', args, { encoding, env: { ...process.env, ...extraEnv } });
   } catch (e) {
     // Defensive optional-chaining: execFileSync always throws an Error here, but
     // guard anyway so a non-Error throw can't mask the failure with a TypeError.
@@ -223,7 +223,15 @@ function syncLocalBranch(branch, commitSha) {
   const current = git(['branch', '--show-current']).trim();
   if (current !== branch) throw new Error(`checked-out branch ${current || '(detached)'} does not match ${branch}`);
   const remoteRef = `refs/remotes/origin/${branch}`;
-  git(['fetch', '--no-tags', 'origin', `+refs/heads/${branch}:${remoteRef}`]);
+  const fetchEnv = {};
+  if (process.env.GH_TOKEN) {
+    const configIndex = Number(process.env.GIT_CONFIG_COUNT || 0);
+    if (!Number.isSafeInteger(configIndex) || configIndex < 0) throw new Error('GIT_CONFIG_COUNT must be a non-negative integer');
+    fetchEnv.GIT_CONFIG_COUNT = String(configIndex + 1);
+    fetchEnv[`GIT_CONFIG_KEY_${configIndex}`] = 'http.https://github.com/.extraheader';
+    fetchEnv[`GIT_CONFIG_VALUE_${configIndex}`] = `AUTHORIZATION: basic ${Buffer.from(`x-access-token:${process.env.GH_TOKEN}`).toString('base64')}`;
+  }
+  git(['fetch', '--no-tags', 'origin', `+refs/heads/${branch}:${remoteRef}`], 'utf8', fetchEnv);
   const remoteSha = git(['rev-parse', remoteRef]).trim();
   if (remoteSha !== commitSha) throw new Error(`published commit ${commitSha} is not the fetched branch head ${remoteSha}`);
   git(['reset', '--hard', remoteRef]);

@@ -80,6 +80,18 @@ inputs:
     description: "'true' keeps the edits OpenHands made when its time limit stops it, and the step succeeds."
     required: false
     default: "false"
+  openhands_time_limit_minutes:
+    description: OpenHands time limit in minutes.
+    required: false
+    default: "25"
+  openhands_github_token:
+    description: GitHub token passed to the OpenHands agent.
+    required: false
+    default: ""
+  openhands_head_branch:
+    description: Target branch passed to the OpenHands publisher.
+    required: false
+    default: ""
   permission_profile:
     description: Codex permission profile. Accepts read-only, workspace, or an explicit profile name.
     required: false
@@ -218,6 +230,9 @@ runs:
         api_key: ${{ inputs.api_key }}
         version: ${{ inputs.openhands_version }}
         working_directory: ${{ inputs.working_directory }}
+        time_limit_minutes: ${{ inputs.openhands_time_limit_minutes }}
+        github_token: ${{ inputs.openhands_github_token || github.token }}
+        head_branch: ${{ inputs.openhands_head_branch }}
         keep_edits_at_time_limit: ${{ inputs.openhands_keep_edits_at_time_limit }}
 
     # Codex runs first (when selected) for two reasons: its drop-sudo safety

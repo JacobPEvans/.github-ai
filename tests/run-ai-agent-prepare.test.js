@@ -169,8 +169,8 @@ describe('agent job token scope', () => {
     }
   });
 
-  // A job that runs an agent holds no App key and no store write identity; publishers and check reporters run in their own jobs.
-  it('keeps App keys, check-token mints and store write roles out of every job that runs the agent action', () => {
+  // The PR fixer is the scoped exception: it prechecks first, then mints one repository token with explicit permissions.
+  it('keeps App credentials out of ordinary agent jobs and confines the PR-fixer token to its checked workflow', () => {
     const forbidden = /GH_APP_CLAUDE_BOT_PRIVATE_KEY|claude_bot_private_key|mint-check-token|create-github-app-token|github\/token|\b(?:openhands-write|claude-write|gate-checks|openhands-workflows|pr-reconcile)/;
     const dir = join(import.meta.dir, '../.github/workflows');
     const offenders = [];
@@ -178,7 +178,35 @@ describe('agent job token scope', () => {
       const workflow = Bun.YAML.parse(readFileSync(join(dir, file), 'utf8'));
       for (const [name, job] of Object.entries(workflow.jobs || {})) {
         const runsAgent = (job.steps || []).some((step) => /\.github\/actions\/run-ai-agent$/.test(step.uses || ''));
-        if (runsAgent && forbidden.test(JSON.stringify(job))) offenders.push(`${file}:${name}`);
+        if (!runsAgent) continue;
+
+        if (file === 'openhands-pr-fix.yml' && name === 'openhands-pr-fix') {
+          const steps = job.steps || [];
+          const precheckIndex = steps.findIndex((step) => step.name === 'Precheck pull request');
+          const mintIndex = steps.findIndex((step) => step.name === 'Mint repository installation token');
+          if (mintIndex < 0) {
+            offenders.push(`${file}:${name}:missing-token-mint`);
+            continue;
+          }
+          const mint = steps[mintIndex];
+          const withoutMint = { ...job, steps: steps.filter((_step, index) => index !== mintIndex) };
+          if (precheckIndex < 0 || mintIndex <= precheckIndex || mint.if !== "steps.precheck.outputs.proceed == 'true'") {
+            offenders.push(`${file}:${name}:precheck-order`);
+          }
+          if (forbidden.test(JSON.stringify(withoutMint))) offenders.push(`${file}:${name}:credential-scope`);
+          if (mint.uses !== 'actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc') {
+            offenders.push(`${file}:${name}:token-action`);
+          }
+          if (
+            mint.with?.['permission-contents'] !== 'write'
+            || mint.with?.['permission-pull-requests'] !== 'write'
+            || mint.with?.['permission-issues'] !== 'write'
+          ) {
+            offenders.push(`${file}:${name}:permission-scope`);
+          }
+        } else if (forbidden.test(JSON.stringify(job))) {
+          offenders.push(`${file}:${name}`);
+        }
       }
     }
     const action = readFileSync(join(import.meta.dir, '../.github/actions/run-ai-agent/action.yml'), 'utf8');
@@ -193,7 +221,15 @@ describe('agent job token scope', () => {
       for (const entry of readdirSync(path, { withFileTypes: true })) {
         const full = join(path, entry.name);
         if (entry.isDirectory()) walk(full);
-        else if (/\.ya?ml$/.test(entry.name) && readFileSync(full, 'utf8').includes('actions/run-ai-agent/openhands')) users.push(full);
+        else if (/\.ya?ml$/.test(entry.name)) {
+          const document = Bun.YAML.parse(readFileSync(full, 'utf8'));
+          const usesOpenHands = (value) => {
+            if (!value || typeof value !== 'object') return false;
+            if (Array.isArray(value)) return value.some(usesOpenHands);
+            return Object.entries(value).some(([key, child]) => (key === 'uses' && /\.github\/actions\/run-ai-agent\/openhands$/.test(child || '')) || usesOpenHands(child));
+          };
+          if (usesOpenHands(document)) users.push(full);
+        }
       }
     };
     roots.forEach(walk);
