@@ -5,6 +5,13 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/),
 and this project adheres to [Semantic Versioning](https://semver.org/).
 
+## [2.104.0](https://github.com/JacobPEvans/.github-ai/compare/v2.103.0...v2.104.0) (2026-12-06)
+
+
+### CI
+
+* **ai-merge-gate:** skip every job on pull request close ([#419](https://github.com/JacobPEvans/.github-ai/issues/419)) ([6b34411](https://github.com/JacobPEvans/.github-ai/commit/6b344119bdc28d01c2aef33751b86cd7cd7c260a))
+
 ## [2.103.0](https://github.com/JacobPEvans/.github-ai/compare/v2.102.0...v2.103.0) (2026-12-06)
 
 
