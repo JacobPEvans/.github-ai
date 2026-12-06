@@ -10,6 +10,7 @@ on:
     secrets:
       GH_APP_CLAUDE_BOT_ID: { required: false }
       GH_APP_CLAUDE_BOT_PRIVATE_KEY: { required: false }
+      OPENBAO_ADDR: { required: false }
       LLM_ROUTER_BASE_URL: { required: true }
       LLM_ROUTER_API_KEY: { required: false }
 concurrency:
@@ -19,24 +20,52 @@ jobs:
   openhands-pr-fix:
     runs-on: ${{ inputs.runner_label }}
     timeout-minutes: ${{ github.event_name == 'pull_request' && 5 || ((inputs.manual || inputs.time_limit_minutes > 25) && 65 || 30) }}
-    permissions: { contents: read }
+    permissions: { contents: read, id-token: write }
+    env:
+      APP_KEY_CONFIGURED: ${{ secrets.GH_APP_CLAUDE_BOT_PRIVATE_KEY != '' }}
     steps:
       - id: app-token
+        if: env.APP_KEY_CONFIGURED == 'true'
         uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3
         with:
           client-id: ${{ vars.GH_APP_CLAUDE_BOT_ID || secrets.GH_APP_CLAUDE_BOT_ID }}
           private-key: ${{ secrets.GH_APP_CLAUDE_BOT_PRIVATE_KEY }}
           owner: ${{ github.repository_owner }}
           repositories: ${{ github.event.repository.name }}
+      - name: Find the OpenBao GitHub-token role
+        id: oidc-role
+        if: env.APP_KEY_CONFIGURED != 'true'
+        env:
+          OWNER: ${{ github.repository_owner }}
+          ADDR: ${{ secrets.OPENBAO_ADDR }}
+        run: |
+          addr="${ADDR:-${OPENBAO_ADDR:-}}"
+          test -n "$addr" || { echo "::error::OPENBAO_ADDR is not set; the workflow reads its GitHub token from OpenBao" >&2; exit 1; }
+          echo "addr=$addr" >> "$GITHUB_OUTPUT"
+          echo "role=openhands-write-${OWNER,,}" >> "$GITHUB_OUTPUT"
+      - name: Read the GitHub token from OpenBao
+        id: oidc-token
+        if: env.APP_KEY_CONFIGURED != 'true'
+        uses: hashicorp/vault-action@892a26828f195e65540a40b4768ae4571f51ebfc # v4.0.0
+        with:
+          url: ${{ steps.oidc-role.outputs.addr }}
+          method: jwt
+          path: github-actions
+          role: ${{ steps.oidc-role.outputs.role }}
+          jwtGithubAudience: https://github.com/${{ github.repository_owner }}
+          exportEnv: false
+          exportToken: false
+          secrets: |
+            github/token/${{ steps.oidc-role.outputs.role }} token | GITHUB_TOKEN ;
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           repository: ${{ github.repository }}
-          token: ${{ steps.app-token.outputs.token }}
+          token: ${{ steps.oidc-token.outputs.GITHUB_TOKEN || steps.app-token.outputs.token }}
           fetch-depth: 0
           persist-credentials: true
       - id: precheck
         env:
-          GH_TOKEN: ${{ steps.app-token.outputs.token }}
+          GH_TOKEN: ${{ steps.oidc-token.outputs.GITHUB_TOKEN || steps.app-token.outputs.token }}
           MANUAL: ${{ inputs.manual }}
           PR_NUMBER: ${{ inputs.pr }}
         run: |
@@ -47,7 +76,7 @@ jobs:
           printf 'run_agent=%s\n' "$run_agent" >> "$GITHUB_OUTPUT"
       - if: steps.precheck.outputs.run_agent == 'true'
         env:
-          GH_TOKEN: ${{ steps.app-token.outputs.token }}
+          GH_TOKEN: ${{ steps.oidc-token.outputs.GITHUB_TOKEN || steps.app-token.outputs.token }}
           PR_NUMBER: ${{ inputs.pr }}
         run: gh pr edit "$PR_NUMBER" --remove-label 'openhands:fix,openhands:mergeable,openhands:blocked,openhands:close-recommended,needs-lead' || true
       - if: steps.precheck.outputs.run_agent == 'true'
@@ -70,7 +99,7 @@ jobs:
       - id: prompt
         if: steps.precheck.outputs.run_agent == 'true'
         env:
-          GH_TOKEN: ${{ steps.app-token.outputs.token }}
+          GH_TOKEN: ${{ steps.oidc-token.outputs.GITHUB_TOKEN || steps.app-token.outputs.token }}
           PR_NUMBER: ${{ inputs.pr }}
           REPOSITORY: ${{ github.repository }}
           TIME_LIMIT: ${{ inputs.time_limit_minutes > 0 && inputs.time_limit_minutes || (inputs.manual && 60 || 25) }}
@@ -95,7 +124,7 @@ jobs:
         continue-on-error: true
         uses: ./.ai-workflows/.github/actions/run-ai-agent
         env:
-          GH_TOKEN: ${{ steps.app-token.outputs.token }}
+          GH_TOKEN: ${{ steps.oidc-token.outputs.GITHUB_TOKEN || steps.app-token.outputs.token }}
         with:
           agent: openhands
           openhands_model: ${{ inputs.model }}
@@ -106,7 +135,7 @@ jobs:
           working_directory: ${{ github.workspace }}
       - if: always() && steps.precheck.outputs.run_agent == 'true'
         env:
-          GH_TOKEN: ${{ steps.app-token.outputs.token }}
+          GH_TOKEN: ${{ steps.oidc-token.outputs.GITHUB_TOKEN || steps.app-token.outputs.token }}
           PR_NUMBER: ${{ inputs.pr }}
           RUN_STARTED_AT: ${{ steps.precheck.outputs.started_at }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
