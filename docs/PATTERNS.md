@@ -39,12 +39,10 @@ through the GitHub **`createCommitOnBranch` GraphQL mutation** using a freshly m
 **JacobPEvans-claude App installation token**. Those commits are **GitHub-VERIFIED** (satisfy
 `required_signatures`), attributed to the bot, and re-trigger CI.
 
-All of this lives in one shared helper — **`.github/scripts/shared/verified-commit.js`** — with
-two shapes:
+The shared PR helper's active shape is:
 
 | Shape | Helper fn | When | Used by |
 | --- | --- | --- | --- |
-| Commit to an **existing** branch | `commitToBranch` | fixing a PR in place | `cc-ci-fix` (via `ci-fix/commit-fix.js`) |
 | **New** branch + open a PR | `openPr` | new PR from work | `cc-issue-resolver`, `code-simplifier`, `next-steps`, `post-merge-*` (`shared/pr-from-file.js`) |
 
 **Workflows**: ci-fix, issue-resolver, code-simplifier, next-steps, post-merge-docs-review, post-merge-tests.
@@ -99,7 +97,7 @@ steps:
 `pr-from-file.js` reads `.claude-pr.md` (title = first line, body = rest), appends the AI
 Provenance footer, and excludes that file from the commit. **No `.claude-pr.md` written →
 Claude declined → no PR** (clean no-op). Issue-driven resolution (`open-pr.js`) composes the
-title/branch from the issue instead of a file; CI-fix (`commit-fix.js`) calls `commitToBranch`.
+title/branch from the issue instead of a file.
 
 ### Prompt rules for a write-workflow
 
@@ -182,7 +180,7 @@ This produces a clean **skipped** (grey) status instead of a **failed** (red) st
 
 **Exception**: ci-fix does NOT block `claude[bot]` — it only blocks dependency bots (`renovate[bot]`, `dependabot[bot]`).
 When Claude creates a PR and CI fails, ci-fix needs to run.
-Loop prevention is handled by the attempt counter (`check-attempts.js`, max 2 attempts per PR), not by blocking the actor.
+Loop prevention is handled by the attempt counter (max 2 attempts per PR), not by blocking the actor.
 
 **Why at the job level**: Skipping the first job causes GitHub to show all downstream jobs as skipped too — a clean grey tree.
 

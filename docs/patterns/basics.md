@@ -121,25 +121,9 @@ Used when workflow logic exceeds the 5-line inline threshold.
 
 **Workflows and their extracted scripts**:
 
-- ci-fix: `find-pr.js`, `check-attempts.js`, `post-attempt-comment.js`, `get-failure-logs.js`
 - best-practices: `check-recent-activity.js`
 - post-merge-docs-review: `check-docs-relevance.js`
 - post-merge-tests: `check-test-infra.js`
 - issue-resolver: `check-eligibility.js`
-
-```yaml
-- uses: actions/github-script@v8
-  with:
-    script: |
-      const run = require('./.ai-workflows/.github/scripts/ci-fix/find-pr.js');
-      await run({ github, context, core });
-```
-
-```javascript
-// .github/scripts/ci-fix/find-pr.js
-module.exports = async ({ github, context, core }) => {
-  // All logic here
-};
-```
 
 Pass dynamic values (issue numbers, SHAs) via `env:` on the step, read via `process.env` in the script.
