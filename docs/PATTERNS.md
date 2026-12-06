@@ -39,7 +39,7 @@ through the GitHub **`createCommitOnBranch` GraphQL mutation** using a freshly m
 **JacobPEvans-claude App installation token**. Those commits are **GitHub-VERIFIED** (satisfy
 `required_signatures`), attributed to the bot, and re-trigger CI.
 
-All of this lives in one shared helper — **`.github/scripts/shared/verified-commit.js`** — with
+All of this lives in one shared helper — **`.github/actions/run-ai-agent/openhands/publish.js`** — with
 two shapes:
 
 | Shape | Helper fn | When | Used by |

@@ -9,7 +9,7 @@ const { tmpdir } = require('node:os');
 const { basename, join, resolve } = require('node:path');
 const { describe, expect, it } = require('bun:test');
 
-const helperPath = resolve(__dirname, '../.github/scripts/shared/verified-commit.js');
+const helperPath = resolve(__dirname, '../.github/actions/run-ai-agent/openhands/publish.js');
 const runner = `
   const { stageChanges } = require(${JSON.stringify(helperPath)});
   try {
@@ -71,7 +71,7 @@ describe('verified commit staging', () => {
 });
 
 describe('openPr auto-merge', () => {
-  const { openPr } = require('../.github/scripts/shared/verified-commit.js');
+  const { openPr } = require('../.github/actions/run-ai-agent/openhands/publish.js');
   const { createMockCore, createMockContext } = require('./helpers.js');
   const { mock } = require('bun:test');
 
@@ -120,7 +120,7 @@ describe('openPr auto-merge', () => {
 });
 
 describe('mergeToBranch', () => {
-  const { mergeToBranch } = require('../.github/scripts/shared/verified-commit.js');
+  const { mergeToBranch } = require('../.github/actions/run-ai-agent/openhands/publish.js');
   const { createMockCore, createMockContext } = require('./helpers.js');
   const { mock } = require('bun:test');
   const { chmodSync } = require('node:fs');

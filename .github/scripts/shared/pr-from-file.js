@@ -7,7 +7,7 @@
 // and excludes the PR-description file from the commit. No file → Claude declined,
 // so no PR.
 const fs = require('fs');
-const { openPr } = require('./verified-commit.js');
+const { openPr } = require('../../actions/run-ai-agent/openhands/publish.js');
 
 module.exports = async ({ github, context, core }) => {
   const prFile = process.env.PR_FILE || '.claude-pr.md';

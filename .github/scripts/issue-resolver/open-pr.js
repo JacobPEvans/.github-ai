@@ -2,8 +2,8 @@
 // conventional title/branch from the issue's type label, then delegates to the
 // shared verified-commit helper (App-token createCommitOnBranch → GitHub-VERIFIED,
 // satisfies required_signatures) and comments the PR link on the issue.
-// See shared/verified-commit.js and docs/PATTERNS.md "Verified Commit & PR Pattern".
-const { openPr } = require('../shared/verified-commit.js');
+// See actions/run-ai-agent/openhands/publish.js and docs/PATTERNS.md "Verified Commit & PR Pattern".
+const { openPr } = require('../../actions/run-ai-agent/openhands/publish.js');
 
 const TYPE_PREFIX = {
   'type:bug': 'fix',
