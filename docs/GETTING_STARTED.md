@@ -170,7 +170,7 @@ permissions:
   pull-requests: write
 ```
 
-See [docs/PATTERNS.md — Post-Merge Dispatch Pattern](PATTERNS.md#post-merge-dispatch-pattern) for the full two-job consumer caller template.
+See [docs/patterns/dispatch.md — Post-Merge Dispatch Pattern](patterns/dispatch.md#post-merge-dispatch-pattern) for the full two-job consumer caller template.
 
 #### `cc-post-merge-tests.yml`
 
@@ -185,7 +185,7 @@ permissions:
   pull-requests: write
 ```
 
-See [docs/PATTERNS.md — Post-Merge Dispatch Pattern](PATTERNS.md#post-merge-dispatch-pattern) for the full two-job consumer caller template.
+See [docs/patterns/dispatch.md — Post-Merge Dispatch Pattern](patterns/dispatch.md#post-merge-dispatch-pattern) for the full two-job consumer caller template.
 
 ---
 
