@@ -5,6 +5,19 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/),
 and this project adheres to [Semantic Versioning](https://semver.org/).
 
+## [2.106.0](https://github.com/JacobPEvans/.github-ai/compare/v2.105.0...v2.106.0) (2026-12-06)
+
+
+### Features
+
+* **workflows:** add the reusable pull request fix workflow ([#426](https://github.com/JacobPEvans/.github-ai/issues/426)) ([97a5d6e](https://github.com/JacobPEvans/.github-ai/commit/97a5d6e31766823cd1dff77326d751fa30785f61))
+
+
+### Bug Fixes
+
+* **ai-merge-gate:** stop policy and final gate jobs in a cancelled run ([#425](https://github.com/JacobPEvans/.github-ai/issues/425)) ([ec31445](https://github.com/JacobPEvans/.github-ai/commit/ec31445140aa1feab67c833a1e5fe700328009ee))
+* **docs-drift:** collapse a burst of merges into one run per branch ([#423](https://github.com/JacobPEvans/.github-ai/issues/423)) ([dfd3cf0](https://github.com/JacobPEvans/.github-ai/commit/dfd3cf015e54384e6e92edd0cfb94169700e974a))
+
 ## [2.105.0](https://github.com/JacobPEvans/.github-ai/compare/v2.104.0...v2.105.0) (2026-12-06)
 
 
