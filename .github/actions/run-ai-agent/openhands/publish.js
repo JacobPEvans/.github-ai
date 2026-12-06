@@ -106,7 +106,7 @@ async function commitToBranch({ github, context, core, branch, message, extraExc
 // Shape 3: the working tree is the checked-out base tip plus a resolution. Land it on an existing branch as a merge
 // commit whose parents are that branch's head and the base tip, so the branch moves forward without a force-push.
 // createCommitOnBranch writes single-parent commits only, so this uses the Git Data API; GitHub signs the commit.
-async function mergeToBranch({ github, context, core, branch, headOid, message, extraExcludes }) {
+async function mergeToBranch({ github, context, core, branch, headOid, secondParentOid, message, extraExcludes }) {
   const changes = stageChanges(extraExcludes);
   if (!changes) { core.info('No file changes — nothing to merge.'); return { merged: false }; }
   const { owner, repo } = context.repo;
@@ -120,7 +120,7 @@ async function mergeToBranch({ github, context, core, branch, headOid, message, 
   for (const { path } of changes.deletions) tree.push({ path, mode: '100644', type: 'blob', sha: null });
   const { data: base } = await github.rest.git.getCommit({ owner, repo, commit_sha: baseOid });
   const { data: created } = await github.rest.git.createTree({ owner, repo, base_tree: base.tree.sha, tree });
-  const { data: commit } = await github.rest.git.createCommit({ owner, repo, message, tree: created.sha, parents: [headOid, baseOid] });
+  const { data: commit } = await github.rest.git.createCommit({ owner, repo, message, tree: created.sha, parents: [headOid, secondParentOid || baseOid] });
   // force: false makes this a fast-forward from headOid; a head that moved since the read fails here.
   await github.rest.git.updateRef({ owner, repo, ref: `heads/${branch}`, sha: commit.sha, force: false });
   core.info(`Merged ${changes.additions.length} change(s), ${changes.deletions.length} deletion(s) into ${branch}: ${commit.sha}`);
@@ -171,3 +171,109 @@ async function openPr({ github, context, core, branch, title, body, baseBranch, 
 }
 
 module.exports = { stageChanges, commitToBranch, mergeToBranch, openPr };
+
+function parsePublishArgs(args) {
+  const merge = args[0] === '--merge';
+  const message = args[merge ? 1 : 0];
+  if (!message || args.length !== (merge ? 2 : 1)) {
+    throw new Error(`usage: node ${process.argv[1] || 'publish.js'} [--merge] "<commit message>"`);
+  }
+  return { merge, message };
+}
+
+function createGitHubClient(token) {
+  const api = async (method, path, body) => {
+    const response = await fetch(`https://api.github.com${path}`, {
+      method,
+      headers: {
+        accept: 'application/vnd.github+json',
+        authorization: `Bearer ${token}`,
+        'x-github-api-version': '2022-11-28',
+        ...(body === undefined ? {} : { 'content-type': 'application/json' }),
+      },
+      ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+    });
+    const data = await response.json();
+    if (!response.ok) throw new Error(`GitHub API ${method} ${path} failed (${response.status}): ${data.message || response.statusText}`);
+    return data;
+  };
+  const repositoryPath = (owner, repo) => `/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}`;
+  const refPath = (ref) => ref.split('/').map(encodeURIComponent).join('/');
+
+  return {
+    graphql: async (query, variables) => {
+      const result = await api('POST', '/graphql', { query, variables });
+      if (result.errors?.length) throw new Error(result.errors.map((error) => error.message).join('; '));
+      return result.data;
+    },
+    rest: {
+      git: {
+        createBlob: async ({ owner, repo, ...body }) => ({ data: await api('POST', `${repositoryPath(owner, repo)}/git/blobs`, body) }),
+        getCommit: async ({ owner, repo, commit_sha }) => ({ data: await api('GET', `${repositoryPath(owner, repo)}/git/commits/${encodeURIComponent(commit_sha)}`) }),
+        createTree: async ({ owner, repo, ...body }) => ({ data: await api('POST', `${repositoryPath(owner, repo)}/git/trees`, body) }),
+        createCommit: async ({ owner, repo, ...body }) => ({ data: await api('POST', `${repositoryPath(owner, repo)}/git/commits`, body) }),
+        updateRef: async ({ owner, repo, ref, ...body }) => ({ data: await api('PATCH', `${repositoryPath(owner, repo)}/git/refs/${refPath(ref)}`, body) }),
+      },
+    },
+  };
+}
+
+function syncLocalBranch(branch, commitSha) {
+  git(['check-ref-format', '--branch', branch]);
+  const current = git(['branch', '--show-current']).trim();
+  if (current !== branch) throw new Error(`checked-out branch ${current || '(detached)'} does not match ${branch}`);
+  const remoteRef = `refs/remotes/origin/${branch}`;
+  git(['fetch', '--no-tags', 'origin', `+refs/heads/${branch}:${remoteRef}`]);
+  const remoteSha = git(['rev-parse', remoteRef]).trim();
+  if (remoteSha !== commitSha) throw new Error(`published commit ${commitSha} is not the fetched branch head ${remoteSha}`);
+  git(['reset', '--hard', remoteRef]);
+  const localSha = git(['rev-parse', 'HEAD']).trim();
+  if (localSha !== commitSha) throw new Error(`local branch stopped at ${localSha} instead of ${commitSha}`);
+  try {
+    execFileSync('git', ['rev-parse', '--verify', 'MERGE_HEAD'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] });
+    throw new Error('merge state remains after resetting to the published head');
+  } catch (error) {
+    if (error.message === 'merge state remains after resetting to the published head') throw error;
+    if (error.status !== 128) throw error;
+  }
+}
+
+async function publishFromCommand(args = process.argv.slice(2), env = process.env, dependencies = {}) {
+  const { merge, message } = parsePublishArgs(args);
+  const [owner, repo, ...extra] = (env.GITHUB_REPOSITORY || '').split('/');
+  if (!owner || !repo || extra.length) throw new Error('GITHUB_REPOSITORY must be owner/repository');
+  if (!env.GH_TOKEN) throw new Error('GH_TOKEN is required');
+  if (!env.HEAD_BRANCH) throw new Error('HEAD_BRANCH is required');
+
+  const github = dependencies.github || createGitHubClient(env.GH_TOKEN);
+  const context = { repo: { owner, repo } };
+  const core = dependencies.core || { info() {}, setOutput() {}, setFailed(message) { throw new Error(message); } };
+  const publish = merge ? (dependencies.mergeToBranch || mergeToBranch) : (dependencies.commitToBranch || commitToBranch);
+  const options = { github, context, core, branch: env.HEAD_BRANCH, message, extraExcludes: ['.ai-llm-prompts'] };
+  if (merge) {
+    const runGit = dependencies.git || git;
+    options.headOid = runGit(['rev-parse', 'HEAD']).trim();
+    options.secondParentOid = runGit(['rev-parse', '--verify', 'MERGE_HEAD']).trim();
+  }
+  const result = await publish(options);
+  const published = merge ? result?.merged : result?.committed;
+  if (!published) throw new Error('nothing staged; no commit was published');
+  const commitSha = merge ? result.commit?.sha : result.commit?.oid;
+  if (!commitSha) throw new Error('the GitHub API did not return the published commit SHA');
+  (dependencies.syncLocalBranch || syncLocalBranch)(env.HEAD_BRANCH, commitSha);
+  return commitSha;
+}
+
+module.exports.parsePublishArgs = parsePublishArgs;
+module.exports.createGitHubClient = createGitHubClient;
+module.exports.publishFromCommand = publishFromCommand;
+
+if (require.main === module) {
+  publishFromCommand()
+    .then((sha) => process.stdout.write(`${sha}\n`))
+    .catch((error) => {
+      const reason = String(error?.message || error).split(/\r?\n/, 1)[0];
+      process.stderr.write(`${reason || 'publish failed'}\n`);
+      process.exitCode = 1;
+    });
+}
