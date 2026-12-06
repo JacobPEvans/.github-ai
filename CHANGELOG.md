@@ -5,6 +5,20 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/),
 and this project adheres to [Semantic Versioning](https://semver.org/).
 
+## [2.102.0](https://github.com/JacobPEvans/.github-ai/compare/v2.101.0...v2.102.0) (2026-12-06)
+
+
+### Bug Fixes
+
+* **policy-gate:** close the verdict check in the publish action ([#414](https://github.com/JacobPEvans/.github-ai/issues/414)) ([2b82e08](https://github.com/JacobPEvans/.github-ai/commit/2b82e081f4b05dbf89a650e0d59ab9d06e55fbd9))
+
+## [2.101.0](https://github.com/JacobPEvans/.github-ai/compare/v2.100.0...v2.101.0) (2026-12-05)
+
+
+### Performance
+
+* **openhands-review:** cache uv installs on every runner ([#409](https://github.com/JacobPEvans/.github-ai/issues/409)) ([4cd4d36](https://github.com/JacobPEvans/.github-ai/commit/4cd4d367848c8537746bcf634eea4d6b14e47603))
+
 ## [2.100.0](https://github.com/JacobPEvans/.github-ai/compare/v2.99.0...v2.100.0) (2026-12-05)
 
 

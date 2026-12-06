@@ -184,7 +184,7 @@ runs:
       with:
         repository: dryvist/ai-assistant-instructions
         # renovate: datasource=github-tags depName=dryvist/ai-assistant-instructions
-        ref: ad42097acc9117db4365ca9b3ef33b12baf26f1f  # v1.34.7
+        ref: 113caeda3841c3e03577c51352f5800405111979  # v1.34.8
         sparse-checkout: |
           AGENTS.md
           agentsmd/rules
