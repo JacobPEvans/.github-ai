@@ -5,6 +5,13 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/),
 and this project adheres to [Semantic Versioning](https://semver.org/).
 
+## [2.105.0](https://github.com/JacobPEvans/.github-ai/compare/v2.104.0...v2.105.0) (2026-12-06)
+
+
+### Bug Fixes
+
+* **run-ai-agent:** check out ai-assistant-instructions at floating v1 ([#421](https://github.com/JacobPEvans/.github-ai/issues/421)) ([6eab260](https://github.com/JacobPEvans/.github-ai/commit/6eab260fcfd0a2e35c1205405b5b97d6c95adcc5))
+
 ## [2.104.0](https://github.com/JacobPEvans/.github-ai/compare/v2.103.0...v2.104.0) (2026-12-06)
 
 
