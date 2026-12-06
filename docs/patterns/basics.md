@@ -72,7 +72,7 @@ fidelity and zero escaping.
 
 Used by workflows whose prompts need runtime values (SHAs, repo names).
 
-**Workflows**: ci-fix, post-merge-docs-review, post-merge-tests
+**Workflows**: post-merge-docs-review, post-merge-tests
 
 **How it works**: Pass values via `env:` on the render step, then name them as positional args to `render-prompt.sh`:
 
@@ -94,7 +94,7 @@ The prompt file uses `${MERGE_SHA}` and `${REPO_FULL_NAME}` as placeholders.
 Used by workflows with a pre-check job that decides whether to run the expensive Claude step.
 
 **Workflows**: best-practices (check-recent-activity), post-merge-docs-review (check-relevance), post-merge-tests (check-test-infra),
-ci-fix (should-fix), issue-resolver (eligibility check), cc-dep-review (eligibility check), cc-release-notes (head-SHA dedup)
+issue-resolver (eligibility check), cc-dep-review (eligibility check), cc-release-notes (head-SHA dedup)
 
 **Structure**: Two jobs — a lightweight gating job followed by the Claude job that only runs if the gate passes:
 
