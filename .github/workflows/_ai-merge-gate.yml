@@ -48,6 +48,7 @@ permissions:
 jobs:
   gitleaks:
     name: Gitleaks secret scan
+    if: github.event.action != 'closed'
     # Needs no router or OpenBao: a hosted runner keeps it from queueing behind the self-hosted review pool.
     runs-on: ubuntu-24.04
     timeout-minutes: 5
@@ -70,6 +71,7 @@ jobs:
 
   router:
     name: Review router availability
+    if: github.event.action != 'closed'
     # Needs no router or OpenBao: a hosted runner keeps it from queueing behind the self-hosted review pool.
     runs-on: ubuntu-24.04
     timeout-minutes: 2
@@ -93,7 +95,7 @@ jobs:
   leak:
     name: Leak review
     needs: router
-    if: needs.router.outputs.available == 'true' && !github.event.repository.private
+    if: github.event.action != 'closed' && needs.router.outputs.available == 'true' && !github.event.repository.private
     uses: ./.github/workflows/policy-gate.yml
     permissions:
       contents: read
@@ -114,7 +116,7 @@ jobs:
   security:
     name: Security review
     needs: router
-    if: needs.router.outputs.available == 'true'
+    if: github.event.action != 'closed' && needs.router.outputs.available == 'true'
     uses: ./.github/workflows/policy-gate.yml
     permissions:
       contents: read
@@ -133,7 +135,7 @@ jobs:
   semantic:
     name: Semantic review
     needs: router
-    if: needs.router.outputs.available == 'true'
+    if: github.event.action != 'closed' && needs.router.outputs.available == 'true'
     uses: ./.github/workflows/policy-gate.yml
     permissions:
       contents: read
@@ -153,7 +155,7 @@ jobs:
   code:
     name: Code review
     needs: router
-    if: needs.router.outputs.available == 'true'
+    if: github.event.action != 'closed' && needs.router.outputs.available == 'true'
     uses: ./.github/workflows/policy-gate.yml
     permissions:
       contents: read
@@ -171,11 +173,12 @@ jobs:
 
   size:
     name: PR size
+    if: github.event.action != 'closed'
     uses: ./.github/workflows/pr-size-gate.yml
 
   gate:
     name: AI Merge Gate
-    if: always()
+    if: always() && (github.event.action != 'closed' || !github.event.pull_request.merged)
     needs: [gitleaks, router, leak, security, semantic, size]
     # Needs no router or OpenBao: a hosted runner keeps it from queueing behind the self-hosted review pool.
     runs-on: ubuntu-24.04
@@ -195,6 +198,11 @@ jobs:
       GH_TOKEN: ${{ github.token }}
       HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
     steps:
+      - name: Fail a pull request closed without merging
+        if: github.event.action == 'closed'
+        run: |
+          echo "::error::The pull request closed without merging. Its reviews were cancelled, so this commit is not approved."
+          exit 1
       - name: Verify Copilot agent checks
         run: |
           # The API occasionally returns a transient HTML error page; piping it

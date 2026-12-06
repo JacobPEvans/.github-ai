@@ -1,8 +1,9 @@
 name: AI Merge Gate
 on:
   # labeled and unlabeled re-run the gate, so an override label takes effect: the reviews read labels from the event.
+  # closed joins the per-PR concurrency group, which cancels review work for the closed PR; every job skips it.
   pull_request:
-    types: [opened, ready_for_review, synchronize, reopened, edited, labeled, unlabeled]
+    types: [opened, ready_for_review, synchronize, reopened, edited, labeled, unlabeled, closed]
 permissions:
   checks: read
   contents: read
