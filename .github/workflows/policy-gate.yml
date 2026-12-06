@@ -200,7 +200,8 @@ jobs:
     needs: [review]
     # Runs after a failed review too, so the check reports the failure rather than
     # being skipped. The first step below fails the job when the review did not succeed.
-    if: always()
+    # A cancelled workflow run skips this job.
+    if: ${{ !cancelled() }}
     runs-on: ${{ inputs.runner_label || 'self-hosted' }}
     timeout-minutes: ${{ github.event_name == 'pull_request' && 5 || 30 }}
     env:
