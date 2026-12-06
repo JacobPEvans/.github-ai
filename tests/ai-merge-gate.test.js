@@ -18,7 +18,7 @@ test('the OIDC entry is the same graph with id-token: write on each review job o
   const withoutIdToken = structuredClone(oidc.jobs);
   for (const job of reviews) delete withoutIdToken[job].permissions['id-token'];
   for (const job of ['gitleaks', 'router', 'gate']) {
-    expect(withoutIdToken[job]['runs-on']).toBe("${{ inputs.runner_label || 'ubuntu-26.04' }}");
+    expect(withoutIdToken[job]['runs-on']).toBe('ubuntu-26.04');
     withoutIdToken[job]['runs-on'] = gate.jobs[job]['runs-on'];
   }
   expect(withoutIdToken).toEqual(gate.jobs);
@@ -55,7 +55,7 @@ test('the OIDC entry defaults hosted jobs to Ubuntu 26.04 and forwards runner ov
   expect(oidc.on.workflow_call.inputs.runner_label.description).toContain('ubuntu-26.04');
 
   for (const job of ['gitleaks', 'router', 'gate']) {
-    expect(oidc.jobs[job]['runs-on']).toBe("${{ inputs.runner_label || 'ubuntu-26.04' }}");
+    expect(oidc.jobs[job]['runs-on']).toBe('ubuntu-26.04');
   }
   for (const job of ['leak', 'security', 'semantic', 'code']) {
     expect(oidc.jobs[job].with.runner_label).toBe('$' + '{{ inputs.runner_label }}');
@@ -63,6 +63,12 @@ test('the OIDC entry defaults hosted jobs to Ubuntu 26.04 and forwards runner ov
 
   const source = readFileSync(join('.github', 'workflows', '_ai-merge-gate-oidc.yml'), 'utf8');
   expect(source).toMatch(/_ai-merge-gate-oidc\.yml@[0-9a-f]{40} # v2\.\d+\.\d+\n/);
+});
+
+test('the standard gate control jobs use hosted Ubuntu 24.04', () => {
+  for (const job of ['gitleaks', 'router', 'gate']) {
+    expect(gate.jobs[job]['runs-on']).toBe('ubuntu-24.04');
+  }
 });
 
 test('the three policy reviews use dogfood rubrics, models, and blocking mode', () => {

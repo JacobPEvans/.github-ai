@@ -12,9 +12,10 @@ on:
     inputs:
       runner_label:
         description: >-
-          GitHub Actions runner label to run the job(s) on. Defaults to
-          ubuntu-24.04. Pass a RunsOn label (see runs-on.com job labels
-          docs) to opt the calling repo into self-hosted runners.
+          Runner label for the jobs that call the review router or OpenBao;
+          control jobs always run hosted. Defaults to ubuntu-24.04. Pass a
+          RunsOn label (see runs-on.com job labels docs) to opt the calling
+          repo into self-hosted runners.
         type: string
         required: false
         default: ubuntu-24.04
@@ -47,7 +48,8 @@ permissions:
 jobs:
   gitleaks:
     name: Gitleaks secret scan
-    runs-on: ${{ inputs.runner_label || 'ubuntu-24.04' }}
+    # Needs no router or OpenBao: a hosted runner keeps it from queueing behind the self-hosted review pool.
+    runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions:
       contents: read
@@ -68,7 +70,8 @@ jobs:
 
   router:
     name: Review router availability
-    runs-on: ${{ inputs.runner_label || 'ubuntu-24.04' }}
+    # Needs no router or OpenBao: a hosted runner keeps it from queueing behind the self-hosted review pool.
+    runs-on: ubuntu-24.04
     timeout-minutes: 2
     permissions: {}
     outputs:
@@ -174,7 +177,8 @@ jobs:
     name: AI Merge Gate
     if: always()
     needs: [gitleaks, router, leak, security, semantic, size]
-    runs-on: ${{ inputs.runner_label || 'ubuntu-24.04' }}
+    # Needs no router or OpenBao: a hosted runner keeps it from queueing behind the self-hosted review pool.
+    runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions:
       checks: read
