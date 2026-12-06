@@ -1,6 +1,6 @@
 # CC Dep Review — supply-chain defense in depth for dependency-bot PRs.
 #
-# The INVERSE of Layer 3 (docs/PATTERNS.md → "Dependency bot filtering"): every
+# The INVERSE of Layer 3 (docs/patterns/bot-guard.md → "Dependency bot filtering"): every
 # other AI workflow SKIPS renovate/dependabot PRs; this one runs ONLY on them.
 # It runs on EVERY Renovate/Dependabot PR (not a trust-tier subset), reported
 # under the separate AI Merge Gate. Renovate owns all merging under the org
