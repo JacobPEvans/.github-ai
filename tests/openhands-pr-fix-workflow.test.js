@@ -22,7 +22,7 @@ test('the workflow is reusable and accepts the selected PR-fix inputs', () => {
   expect(trigger.workflow_call.inputs.time_limit_minutes.default).toBe(0);
   expect(trigger.workflow_call.inputs.runner_label.default).toBe('review');
   expect(trigger.workflow_call.inputs.model.default).toBe('openhands-local-max');
-  expect(job['timeout-minutes']).toBe('${{ (inputs.manual || inputs.time_limit_minutes > 25) && 65 || 30 }}');
+  expect(job['timeout-minutes']).toBe("${{ github.event_name == 'pull_request' && 5 || ((inputs.manual || inputs.time_limit_minutes > 25) && 65 || 30) }}");
 });
 
 test('the same-repository precheck precedes credential minting and PR checkout', () => {
