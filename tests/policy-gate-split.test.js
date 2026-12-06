@@ -107,3 +107,13 @@ test('publish action retains the original gate conditions after the input substi
     expect(actionStep(publishAction, name).if).toBe(expectedIf);
   }
 });
+
+test('every bash step in the split actions parses', () => {
+  const { spawnSync } = require('child_process');
+  for (const action of [reviewAction, publishAction]) {
+    for (const step of action.runs.steps.filter((candidate) => candidate.run && candidate.shell === 'bash')) {
+      const parsed = spawnSync('bash', ['-n'], { input: step.run, encoding: 'utf8' });
+      expect({ step: step.name, stderr: parsed.stderr }).toEqual({ step: step.name, stderr: '' });
+    }
+  }
+});
