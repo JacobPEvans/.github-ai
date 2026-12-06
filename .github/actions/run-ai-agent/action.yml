@@ -183,8 +183,7 @@ runs:
       uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       with:
         repository: dryvist/ai-assistant-instructions
-        # renovate: datasource=github-tags depName=dryvist/ai-assistant-instructions
-        ref: 113caeda3841c3e03577c51352f5800405111979  # v1.34.8
+        ref: v1
         sparse-checkout: |
           AGENTS.md
           agentsmd/rules
