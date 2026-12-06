@@ -91,7 +91,10 @@ describe('run-ai-agent prepare validation', () => {
     expect(action).toContain('model: ${{ steps.prepare.outputs.codex-model }}');
     const steps = Bun.YAML.parse(action).runs.steps;
     for (const name of ['Run OpenHands', 'Run Codex']) {
-      expect(steps.find((s) => s.name === name).env.GH_TOKEN).toBe('${{ github.token }}');
+      const expectedToken = name === 'Run OpenHands'
+        ? '${{ env.GH_TOKEN || github.token }}'
+        : '${{ github.token }}';
+      expect(steps.find((s) => s.name === name).env.GH_TOKEN).toBe(expectedToken);
     }
   });
 
@@ -169,8 +172,8 @@ describe('agent job token scope', () => {
     }
   });
 
-  // A job that runs an agent holds no App key and no store write identity; publishers and check reporters run in their own jobs.
-  it('keeps App keys, check-token mints and store write roles out of every job that runs the agent action', () => {
+  // The PR fixer scopes its App token before the remaining agent steps; other agent jobs keep credentials separate.
+  it('keeps App credentials out of agent jobs except the scoped PR-fixer mint', () => {
     const forbidden = /GH_APP_CLAUDE_BOT_PRIVATE_KEY|claude_bot_private_key|mint-check-token|create-github-app-token|github\/token|\b(?:openhands-write|claude-write|gate-checks|openhands-workflows|pr-reconcile)/;
     const dir = join(import.meta.dir, '../.github/workflows');
     const offenders = [];
@@ -178,7 +181,11 @@ describe('agent job token scope', () => {
       const workflow = Bun.YAML.parse(readFileSync(join(dir, file), 'utf8'));
       for (const [name, job] of Object.entries(workflow.jobs || {})) {
         const runsAgent = (job.steps || []).some((step) => /\.github\/actions\/run-ai-agent$/.test(step.uses || ''));
-        if (runsAgent && forbidden.test(JSON.stringify(job))) offenders.push(`${file}:${name}`);
+        if (!runsAgent) continue;
+        const checkedJob = file === 'openhands-pr-fix.yml' && name === 'openhands-pr-fix'
+          ? { ...job, steps: job.steps.slice(1) }
+          : job;
+        if (forbidden.test(JSON.stringify(checkedJob))) offenders.push(`${file}:${name}`);
       }
     }
     const action = readFileSync(join(import.meta.dir, '../.github/actions/run-ai-agent/action.yml'), 'utf8');

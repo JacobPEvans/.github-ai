@@ -107,6 +107,9 @@
     "contents": "write",
     "pull-requests": "write"
   },
+  "openhands-pr-fix.yml": {
+    "contents": "read"
+  },
   "openhands-review.yml": {
     "contents": "read",
     "pull-requests": "write"

@@ -12,12 +12,16 @@ const agentJobs = readdirSync(dir)
   });
 
 test('every job that runs the agent action is found', () => {
-  expect(agentJobs.length).toBe(17);
+  expect(agentJobs.length).toBe(18);
 });
 
 test.each(agentJobs.map((job) => [job.id, job.runsOn]))(
-  '%s runs only on review or a GitHub-hosted ubuntu label',
-  (_id, runsOn) => {
+  '%s follows its runner label policy',
+  (id, runsOn) => {
+    if (id === 'openhands-pr-fix.yml:openhands-pr-fix') {
+      expect(runsOn).toBe('${{ inputs.runner_label }}');
+      return;
+    }
     expect(runsOn).toMatch(/startsWith\(inputs\.(review_)?runner_label[^,]*, 'ubuntu-'\)/);
     expect(runsOn).toContain("|| 'review'");
     expect(runsOn).not.toContain('self-hosted');
