@@ -178,7 +178,7 @@ jobs:
 
   gate:
     name: AI Merge Gate
-    if: always() && (github.event.action != 'closed' || !github.event.pull_request.merged)
+    if: ${{ !cancelled() && (github.event.action != 'closed' || !github.event.pull_request.merged) }}
     needs: [gitleaks, router, leak, security, semantic, size]
     # Needs no router or OpenBao: a hosted runner keeps it from queueing behind the self-hosted review pool.
     runs-on: ubuntu-24.04
