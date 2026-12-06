@@ -13,9 +13,10 @@ on:
     inputs:
       runner_label:
         description: >-
-          GitHub Actions runner label to run the job(s) on. Defaults to
-          ubuntu-24.04. Pass a RunsOn label (see runs-on.com job labels
-          docs) to opt the calling repo into self-hosted runners.
+          Runner label for the jobs that call the review router or OpenBao;
+          control jobs always run hosted. Defaults to ubuntu-24.04. Pass a
+          RunsOn label (see runs-on.com job labels docs) to opt the calling
+          repo into self-hosted runners.
         type: string
         required: false
         default: ubuntu-24.04
@@ -120,7 +121,8 @@ jobs:
        inputs.local_only || (inputs.agent || vars.GH_ACTION_AI_AGENT) == 'openhands') &&
       (inputs.failure_actor || github.actor) != 'dependabot[bot]' &&
       (inputs.failure_actor || github.actor) != 'copilot[bot]'
-    runs-on: ${{ inputs.runner_label || 'ubuntu-24.04' }}
+    # Needs no router or OpenBao: a hosted runner keeps it from queueing behind the self-hosted review pool.
+    runs-on: ubuntu-24.04
     timeout-minutes: ${{ github.event_name == 'pull_request' && 5 || 30 }}
     permissions:
       pull-requests: read
@@ -162,7 +164,8 @@ jobs:
 
   check-daily-limit:
     name: Check daily run limit
-    runs-on: ${{ inputs.runner_label || 'ubuntu-24.04' }}
+    # Needs no router or OpenBao: a hosted runner keeps it from queueing behind the self-hosted review pool.
+    runs-on: ubuntu-24.04
     timeout-minutes: ${{ github.event_name == 'pull_request' && 5 || 30 }}
     permissions:
       actions: read
@@ -197,7 +200,8 @@ jobs:
       (github.event.workflow_run.head_repository.full_name || inputs.failure_head_repository) == github.repository &&
       needs.should-fix.outputs.should_run == 'true' &&
       needs.check-daily-limit.outputs.should_run == 'true'
-    runs-on: ${{ inputs.runner_label || 'ubuntu-24.04' }}
+    # Needs no router or OpenBao: a hosted runner keeps it from queueing behind the self-hosted review pool.
+    runs-on: ubuntu-24.04
     timeout-minutes: ${{ github.event_name == 'pull_request' && 5 || 30 }}
     permissions:
       pull-requests: write
@@ -230,7 +234,8 @@ jobs:
       (github.event.workflow_run.head_repository.full_name || inputs.failure_head_repository) == github.repository &&
       needs.should-fix.outputs.should_run == 'true' &&
       needs.check-daily-limit.outputs.should_run == 'true'
-    runs-on: ${{ inputs.runner_label || 'ubuntu-24.04' }}
+    # Needs no router or OpenBao: a hosted runner keeps it from queueing behind the self-hosted review pool.
+    runs-on: ubuntu-24.04
     timeout-minutes: ${{ github.event_name == 'pull_request' && 5 || 30 }}
     permissions:
       actions: read
@@ -392,7 +397,8 @@ jobs:
     name: Publish CI fix
     needs: [should-fix, fix]
     if: ${{ !inputs.dry_run }}
-    runs-on: ${{ inputs.runner_label || 'ubuntu-24.04' }}
+    # Needs no router or OpenBao: a hosted runner keeps it from queueing behind the self-hosted review pool.
+    runs-on: ubuntu-24.04
     timeout-minutes: ${{ github.event_name == 'pull_request' && 5 || 30 }}
     outputs:
       commit_token: ${{ steps.commit-token.outcome }}
@@ -521,7 +527,8 @@ jobs:
     name: Report CI fix failure
     needs: [should-fix, fix, publish]
     if: failure() && !inputs.dry_run
-    runs-on: ${{ inputs.runner_label || 'ubuntu-24.04' }}
+    # Needs no router or OpenBao: a hosted runner keeps it from queueing behind the self-hosted review pool.
+    runs-on: ubuntu-24.04
     timeout-minutes: ${{ github.event_name == 'pull_request' && 5 || 30 }}
     permissions:
       pull-requests: write
