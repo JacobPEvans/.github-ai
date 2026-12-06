@@ -5,6 +5,18 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/),
 and this project adheres to [Semantic Versioning](https://semver.org/).
 
+## [2.103.0](https://github.com/JacobPEvans/.github-ai/compare/v2.102.0...v2.103.0) (2026-12-06)
+
+
+### Features
+
+* **pr-agent:** assume the review aliases' 65536-token input window ([#416](https://github.com/JacobPEvans/.github-ai/issues/416)) ([fb91cb3](https://github.com/JacobPEvans/.github-ai/commit/fb91cb38736953173da20c5b51d3189740741b6d))
+
+
+### CI
+
+* run the API-only control jobs on hosted runners ([#417](https://github.com/JacobPEvans/.github-ai/issues/417)) ([b350422](https://github.com/JacobPEvans/.github-ai/commit/b350422d2007413e98f2924a15b60765f09c2615))
+
 ## [2.102.0](https://github.com/JacobPEvans/.github-ai/compare/v2.101.0...v2.102.0) (2026-12-06)
 
 
