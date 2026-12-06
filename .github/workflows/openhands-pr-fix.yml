@@ -1,0 +1,119 @@
+name: OpenHands PR Fix
+on:
+  workflow_call:
+    inputs:
+      pr: { type: number, required: true }
+      manual: { type: boolean, default: false }
+      time_limit_minutes: { type: number, default: 0 }
+      runner_label: { type: string, default: review }
+      model: { type: string, default: openhands-local-max }
+    secrets:
+      GH_APP_CLAUDE_BOT_ID: { required: false }
+      GH_APP_CLAUDE_BOT_PRIVATE_KEY: { required: false }
+      LLM_ROUTER_BASE_URL: { required: true }
+      LLM_ROUTER_API_KEY: { required: false }
+concurrency:
+  group: openhands-pr-fix-${{ github.repository }}-${{ inputs.pr }}
+  cancel-in-progress: false
+jobs:
+  openhands-pr-fix:
+    runs-on: ${{ inputs.runner_label }}
+    timeout-minutes: ${{ github.event_name == 'pull_request' && 5 || ((inputs.manual || inputs.time_limit_minutes > 25) && 65 || 30) }}
+    permissions: { contents: read }
+    steps:
+      - id: app-token
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3
+        with:
+          client-id: ${{ vars.GH_APP_CLAUDE_BOT_ID || secrets.GH_APP_CLAUDE_BOT_ID }}
+          private-key: ${{ secrets.GH_APP_CLAUDE_BOT_PRIVATE_KEY }}
+          owner: ${{ github.repository_owner }}
+          repositories: ${{ github.event.repository.name }}
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          repository: ${{ github.repository }}
+          token: ${{ steps.app-token.outputs.token }}
+          fetch-depth: 0
+          persist-credentials: true
+      - id: precheck
+        env:
+          GH_TOKEN: ${{ steps.app-token.outputs.token }}
+          MANUAL: ${{ inputs.manual }}
+          PR_NUMBER: ${{ inputs.pr }}
+        run: |
+          set -euo pipefail
+          printf 'started_at=%s\n' "$(date -u +'%Y-%m-%dT%H:%M:%SZ')" >> "$GITHUB_OUTPUT"
+          gh pr checkout "$PR_NUMBER"
+          run_agent="$(gh pr view "$PR_NUMBER" --json state,isCrossRepository,mergeable,mergeStateStatus,statusCheckRollup,labels --jq '(.state == "OPEN" and .isCrossRepository == false) and (env.MANUAL == "true" or (((.mergeable == "CONFLICTING" or .mergeStateStatus == "DIRTY" or any(.statusCheckRollup[]?; ((.conclusion // "" | ascii_upcase) == "FAILURE" or (.conclusion // "" | ascii_upcase) == "ERROR" or (.conclusion // "" | ascii_upcase) == "TIMED_OUT" or (.conclusion // "" | ascii_upcase) == "CANCELLED" or (.conclusion // "" | ascii_upcase) == "ACTION_REQUIRED" or (.conclusion // "" | ascii_upcase) == "STARTUP_FAILURE" or (.state // "" | ascii_upcase) == "FAILURE"))) and all(.labels[]?; .name != "openhands:blocked")))')"
+          printf 'run_agent=%s\n' "$run_agent" >> "$GITHUB_OUTPUT"
+      - if: steps.precheck.outputs.run_agent == 'true'
+        env:
+          GH_TOKEN: ${{ steps.app-token.outputs.token }}
+          PR_NUMBER: ${{ inputs.pr }}
+        run: gh pr edit "$PR_NUMBER" --remove-label 'openhands:fix,openhands:mergeable,openhands:blocked,openhands:close-recommended,needs-lead' || true
+      - if: steps.precheck.outputs.run_agent == 'true'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          repository: JacobPEvans/.github-ai
+          ref: ${{ fromJSON(toJSON(job))['workflow_sha'] }}
+          token: ${{ github.token }}
+          sparse-checkout: |
+            .github/actions/checkout-prompts
+            .github/actions/run-ai-agent
+            .github/scripts
+          path: .ai-workflows
+          persist-credentials: false
+      - if: steps.precheck.outputs.run_agent == 'true'
+        uses: ./.ai-workflows/.github/actions/checkout-prompts
+        with:
+          sparse-checkout: automation/ai-workflows-pr-fix.md
+          path: .ai-llm-prompts
+      - id: prompt
+        if: steps.precheck.outputs.run_agent == 'true'
+        env:
+          GH_TOKEN: ${{ steps.app-token.outputs.token }}
+          PR_NUMBER: ${{ inputs.pr }}
+          REPOSITORY: ${{ github.repository }}
+          TIME_LIMIT: ${{ inputs.time_limit_minutes > 0 && inputs.time_limit_minutes || (inputs.manual && 60 || 25) }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          set -euo pipefail
+          IFS=$'\t' read -r BASE_BRANCH HEAD_BRANCH PR_URL <<< "$(gh pr view "$PR_NUMBER" --json baseRefName,headRefName,url --jq '[.baseRefName, .headRefName, .url] | @tsv')"
+          PR_FACTS="$(printf 'Repository: %s\nPull request number: %s\nPull request URL: %s\nBase branch: %s\nHead branch: %s\nTime limit: %s minutes\nRun URL: %s\n' "$REPOSITORY" "$PR_NUMBER" "$PR_URL" "$BASE_BRANCH" "$HEAD_BRANCH" "$TIME_LIMIT" "$RUN_URL")"
+          export PR_FACTS
+          bash "$GITHUB_WORKSPACE/.ai-workflows/.github/scripts/render-prompt.sh" "$GITHUB_WORKSPACE/.ai-llm-prompts/automation/ai-workflows-pr-fix.md" PR_FACTS
+      - id: skill
+        if: steps.precheck.outputs.run_agent == 'true'
+        env:
+          ITERATE_SKILL_URL: https://raw.githubusercontent.com/OpenHands/extensions/76c7aa6fdc45bbc6e8e4f93a38370886f44d690b/skills/iterate/SKILL.md # pinned third-party ref
+          RENDERED_PROMPT: ${{ steps.prompt.outputs.content }}
+        run: |
+          set -euo pipefail
+          curl -fsSL --retry 2 -o "$RUNNER_TEMP/openhands-iterate-skill.md" "$ITERATE_SKILL_URL"
+          delimiter="OPENHANDS_$(openssl rand -hex 12)"
+          { printf 'content<<%s\n' "$delimiter"; cat "$RUNNER_TEMP/openhands-iterate-skill.md"; printf '\n\n%s\n%s\n' "$RENDERED_PROMPT" "$delimiter"; } >> "$GITHUB_OUTPUT"
+      - if: steps.precheck.outputs.run_agent == 'true'
+        continue-on-error: true
+        uses: ./.ai-workflows/.github/actions/run-ai-agent
+        env:
+          GH_TOKEN: ${{ steps.app-token.outputs.token }}
+        with:
+          agent: openhands
+          openhands_model: ${{ inputs.model }}
+          openhands_time_limit_minutes: ${{ inputs.time_limit_minutes > 0 && inputs.time_limit_minutes || (inputs.manual && 60 || 25) }}
+          base_url: ${{ secrets.LLM_ROUTER_BASE_URL }}
+          api_key: ${{ secrets.LLM_ROUTER_API_KEY }}
+          prompt: ${{ steps.skill.outputs.content }}
+          working_directory: ${{ github.workspace }}
+      - if: always() && steps.precheck.outputs.run_agent == 'true'
+        env:
+          GH_TOKEN: ${{ steps.app-token.outputs.token }}
+          PR_NUMBER: ${{ inputs.pr }}
+          RUN_STARTED_AT: ${{ steps.precheck.outputs.started_at }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          set -euo pipefail
+          outcome="$(gh pr view "$PR_NUMBER" --json mergeable,statusCheckRollup --jq 'if .mergeable == "MERGEABLE" and ([.statusCheckRollup[]? | select((.conclusion // "" | ascii_upcase) == "FAILURE" or (.conclusion // "" | ascii_upcase) == "ERROR" or (.conclusion // "" | ascii_upcase) == "TIMED_OUT" or (.conclusion // "" | ascii_upcase) == "CANCELLED" or (.conclusion // "" | ascii_upcase) == "ACTION_REQUIRED" or (.conclusion // "" | ascii_upcase) == "STARTUP_FAILURE")] | length == 0) then "mergeable" else "blocked" end')"
+          if [[ "$outcome" == mergeable ]]; then gh pr edit "$PR_NUMBER" --add-label openhands:mergeable; else gh pr edit "$PR_NUMBER" --add-label openhands:blocked,needs-lead; fi
+          has_comment="$(gh pr view "$PR_NUMBER" --json comments --jq 'any(.comments[]?; ((.body // "") | contains("<!-- openhands-pr-fix -->")) and .createdAt > env.RUN_STARTED_AT)')"
+          if [[ "$has_comment" != true ]]; then gh pr comment "$PR_NUMBER" --body "$(printf '<!-- openhands-pr-fix -->\nOutcome: %s\nRun: %s' "$outcome" "$RUN_URL")"; fi
+          [[ "$outcome" == mergeable ]] || exit 1
