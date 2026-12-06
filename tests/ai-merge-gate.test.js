@@ -143,7 +143,7 @@ test('the gate fails when a pull request closes without merging', () => {
 test('the final check waits for every required job and only accepts draft skips', () => {
   const final = gate.jobs.gate;
   expect(final.needs).toEqual(fixture.required_jobs);
-  expect(final.if).toBe("always() && (github.event.action != 'closed' || !github.event.pull_request.merged)");
+  expect(final.if).toBe("${{ !cancelled() && (github.event.action != 'closed' || !github.event.pull_request.merged) }}");
   expect(final.steps[1].run).toContain('copilot');
   const script = final.steps[2].run;
   expect(script).toContain('failure|cancelled)');

@@ -338,6 +338,7 @@ describe('gateway wiring in the workflows', () => {
   it('policy-gate: blocking maps to a failure conclusion, and the sticky notice still posts', () => {
     const workflow = load('policy-gate.yml');
     const job = workflow.jobs.gate;
+    expect(job.if).toBe('${{ !cancelled() }}');
     const action = loadPolicyGateAction();
     const gateway = actionStep(action, 'Report gateway unavailability');
     const mint = actionStep(action, 'Mint the check-run token');
