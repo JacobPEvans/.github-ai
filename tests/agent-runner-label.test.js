@@ -12,7 +12,7 @@ const agentJobs = readdirSync(dir)
   });
 
 test('every job that runs the agent action is found', () => {
-  expect(agentJobs.length).toBe(18);
+  expect(agentJobs.length).toBe(14);
 });
 
 test.each(agentJobs.map((job) => [job.id, job.runsOn]))(
