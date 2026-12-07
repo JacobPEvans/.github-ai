@@ -2,6 +2,7 @@ name: OpenHands PR Fix
 on:
   workflow_call:
     inputs:
+      repository: { type: string, required: false, default: "" }
       pr: { type: number, required: false, default: 0 }
       head_branch: { type: string, required: false, default: "" }
       manual: { type: boolean, default: false }
@@ -15,7 +16,7 @@ on:
       LLM_ROUTER_BASE_URL: { required: true }
       LLM_ROUTER_API_KEY: { required: false }
 concurrency:
-  group: openhands-pr-fix-${{ github.repository }}-${{ inputs.pr || inputs.head_branch }}
+  group: openhands-pr-fix-${{ inputs.repository || github.repository }}-${{ inputs.pr || inputs.head_branch }}
   cancel-in-progress: false
 jobs:
   openhands-pr-fix:
@@ -25,19 +26,35 @@ jobs:
     env:
       APP_KEY_CONFIGURED: ${{ secrets.GH_APP_CLAUDE_BOT_PRIVATE_KEY != '' }}
     steps:
+      - id: target
+        env:
+          TARGET: ${{ inputs.repository || github.repository }}
+        run: |
+          set -euo pipefail
+          if [[ ! "$TARGET" =~ ^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$ ]]; then
+            echo "::error::Invalid repository target; expected owner/name" >&2
+            exit 1
+          fi
+          owner="${TARGET%%/*}"
+          name="${TARGET#*/}"
+          {
+            printf 'repository=%s\n' "$TARGET"
+            printf 'owner=%s\n' "$owner"
+            printf 'name=%s\n' "$name"
+          } >> "$GITHUB_OUTPUT"
       - id: app-token
         if: env.APP_KEY_CONFIGURED == 'true'
         uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3
         with:
           client-id: ${{ vars.GH_APP_CLAUDE_BOT_ID || secrets.GH_APP_CLAUDE_BOT_ID }}
           private-key: ${{ secrets.GH_APP_CLAUDE_BOT_PRIVATE_KEY }}
-          owner: ${{ github.repository_owner }}
-          repositories: ${{ github.event.repository.name }}
+          owner: ${{ steps.target.outputs.owner }}
+          repositories: ${{ steps.target.outputs.name }}
       - name: Find the OpenBao GitHub-token role
         id: oidc-role
         if: env.APP_KEY_CONFIGURED != 'true'
         env:
-          OWNER: ${{ github.repository_owner }}
+          OWNER: ${{ steps.target.outputs.owner }}
           ADDR: ${{ secrets.OPENBAO_ADDR }}
         run: |
           addr="${ADDR:-${OPENBAO_ADDR:-}}"
@@ -53,20 +70,21 @@ jobs:
           method: jwt
           path: github-actions
           role: ${{ steps.oidc-role.outputs.role }}
-          jwtGithubAudience: https://github.com/${{ github.repository_owner }}
+          jwtGithubAudience: https://github.com/${{ steps.target.outputs.owner }}
           exportEnv: false
           exportToken: false
           secrets: |
             github/token/${{ steps.oidc-role.outputs.role }} token | GITHUB_TOKEN ;
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
-          repository: ${{ github.repository }}
+          repository: ${{ steps.target.outputs.repository }}
           token: ${{ steps.oidc-token.outputs.GITHUB_TOKEN || steps.app-token.outputs.token }}
           fetch-depth: 0
           persist-credentials: true
       - id: precheck
         env:
           GH_TOKEN: ${{ steps.oidc-token.outputs.GITHUB_TOKEN || steps.app-token.outputs.token }}
+          GH_REPO: ${{ steps.target.outputs.repository }}
           MANUAL: ${{ inputs.manual }}
           PR_NUMBER: ${{ inputs.pr }}
           HEAD_BRANCH: ${{ inputs.head_branch }}
@@ -87,6 +105,7 @@ jobs:
       - if: steps.precheck.outputs.run_agent == 'true'
         env:
           GH_TOKEN: ${{ steps.oidc-token.outputs.GITHUB_TOKEN || steps.app-token.outputs.token }}
+          GH_REPO: ${{ steps.target.outputs.repository }}
           PR_NUMBER: ${{ steps.precheck.outputs.pr_number }}
         run: gh pr edit "$PR_NUMBER" --remove-label 'openhands:fix,openhands:mergeable,openhands:blocked,openhands:close-recommended,needs-lead' || true
       - if: steps.precheck.outputs.run_agent == 'true'
@@ -110,8 +129,9 @@ jobs:
         if: steps.precheck.outputs.run_agent == 'true'
         env:
           GH_TOKEN: ${{ steps.oidc-token.outputs.GITHUB_TOKEN || steps.app-token.outputs.token }}
+          GH_REPO: ${{ steps.target.outputs.repository }}
           PR_NUMBER: ${{ steps.precheck.outputs.pr_number }}
-          REPOSITORY: ${{ github.repository }}
+          REPOSITORY: ${{ steps.target.outputs.repository }}
           TIME_LIMIT: ${{ inputs.time_limit_minutes > 0 && inputs.time_limit_minutes || (inputs.manual && 60 || 25) }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
@@ -149,8 +169,8 @@ jobs:
         with:
           client-id: ${{ vars.GH_APP_CLAUDE_BOT_ID || secrets.GH_APP_CLAUDE_BOT_ID }}
           private-key: ${{ secrets.GH_APP_CLAUDE_BOT_PRIVATE_KEY }}
-          owner: ${{ github.repository_owner }}
-          repositories: ${{ github.event.repository.name }}
+          owner: ${{ steps.target.outputs.owner }}
+          repositories: ${{ steps.target.outputs.name }}
       - id: oidc-token-final
         if: always() && steps.precheck.outputs.run_agent == 'true' && env.APP_KEY_CONFIGURED != 'true'
         uses: hashicorp/vault-action@892a26828f195e65540a40b4768ae4571f51ebfc # v4.0.0
@@ -159,7 +179,7 @@ jobs:
           method: jwt
           path: github-actions
           role: ${{ steps.oidc-role.outputs.role }}
-          jwtGithubAudience: https://github.com/${{ github.repository_owner }}
+          jwtGithubAudience: https://github.com/${{ steps.target.outputs.owner }}
           exportEnv: false
           exportToken: false
           secrets: |
@@ -167,6 +187,7 @@ jobs:
       - if: always() && steps.precheck.outputs.run_agent == 'true'
         env:
           GH_TOKEN: ${{ steps.oidc-token-final.outputs.GITHUB_TOKEN || steps.app-token-final.outputs.token }}
+          GH_REPO: ${{ steps.target.outputs.repository }}
           PR_NUMBER: ${{ steps.precheck.outputs.pr_number }}
           RUN_STARTED_AT: ${{ steps.precheck.outputs.started_at }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
