@@ -143,9 +143,30 @@ jobs:
           api_key: ${{ secrets.LLM_ROUTER_API_KEY }}
           prompt: ${{ steps.skill.outputs.content }}
           working_directory: ${{ github.workspace }}
+      - id: app-token-final
+        if: always() && steps.precheck.outputs.run_agent == 'true' && env.APP_KEY_CONFIGURED == 'true'
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3
+        with:
+          client-id: ${{ vars.GH_APP_CLAUDE_BOT_ID || secrets.GH_APP_CLAUDE_BOT_ID }}
+          private-key: ${{ secrets.GH_APP_CLAUDE_BOT_PRIVATE_KEY }}
+          owner: ${{ github.repository_owner }}
+          repositories: ${{ github.event.repository.name }}
+      - id: oidc-token-final
+        if: always() && steps.precheck.outputs.run_agent == 'true' && env.APP_KEY_CONFIGURED != 'true'
+        uses: hashicorp/vault-action@892a26828f195e65540a40b4768ae4571f51ebfc # v4.0.0
+        with:
+          url: ${{ steps.oidc-role.outputs.addr }}
+          method: jwt
+          path: github-actions
+          role: ${{ steps.oidc-role.outputs.role }}
+          jwtGithubAudience: https://github.com/${{ github.repository_owner }}
+          exportEnv: false
+          exportToken: false
+          secrets: |
+            github/token/${{ steps.oidc-role.outputs.role }} token | GITHUB_TOKEN ;
       - if: always() && steps.precheck.outputs.run_agent == 'true'
         env:
-          GH_TOKEN: ${{ steps.oidc-token.outputs.GITHUB_TOKEN || steps.app-token.outputs.token }}
+          GH_TOKEN: ${{ steps.oidc-token-final.outputs.GITHUB_TOKEN || steps.app-token-final.outputs.token }}
           PR_NUMBER: ${{ steps.precheck.outputs.pr_number }}
           RUN_STARTED_AT: ${{ steps.precheck.outputs.started_at }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}

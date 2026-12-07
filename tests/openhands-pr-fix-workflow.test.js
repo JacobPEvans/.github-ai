@@ -96,6 +96,30 @@ test('uses the App token or the OpenBao OIDC token for the PR fixer', () => {
   expect(appTokenConsumers.every((value) => value === fallback)).toBe(true);
 });
 
+test('the outcome step receives a freshly minted token after the agent', () => {
+  const appToken = job.steps.find((step) => step.id === 'app-token');
+  const oidcToken = job.steps.find((step) => step.id === 'oidc-token');
+  const appTokenFinal = job.steps.find((step) => step.id === 'app-token-final');
+  const oidcTokenFinal = job.steps.find((step) => step.id === 'oidc-token-final');
+  const finalStep = job.steps.at(-1);
+
+  expect(job.steps.filter((step) => ['app-token-final', 'oidc-token-final'].includes(step.id)).map((step) => step.id))
+    .toEqual(['app-token-final', 'oidc-token-final']);
+  expect(job.steps.indexOf(appTokenFinal)).toBe(job.steps.length - 3);
+  expect(job.steps.indexOf(oidcTokenFinal)).toBe(job.steps.length - 2);
+  expect(job.steps.indexOf(oidcTokenFinal) + 1).toBe(job.steps.indexOf(finalStep));
+
+  expect(appTokenFinal.if).toBe("always() && steps.precheck.outputs.run_agent == 'true' && env.APP_KEY_CONFIGURED == 'true'");
+  expect(oidcTokenFinal.if).toBe("always() && steps.precheck.outputs.run_agent == 'true' && env.APP_KEY_CONFIGURED != 'true'");
+  expect(appTokenFinal.uses).toBe(appToken.uses);
+  expect(appTokenFinal.with).toEqual(appToken.with);
+  expect(oidcTokenFinal.uses).toBe(oidcToken.uses);
+  expect(oidcTokenFinal.with).toEqual(oidcToken.with);
+
+  expect(finalStep.if).toBe("always() && steps.precheck.outputs.run_agent == 'true'");
+  expect(finalStep.env.GH_TOKEN).toBe('${{ steps.oidc-token-final.outputs.GITHUB_TOKEN || steps.app-token-final.outputs.token }}');
+});
+
 test('the outcome step applies the two outcome labels', () => {
   const finalStep = job.steps.at(-1);
   expect(finalStep.run).toContain('--add-label openhands:mergeable');
