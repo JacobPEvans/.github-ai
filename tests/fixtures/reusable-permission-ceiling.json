@@ -17,17 +17,12 @@
     "pull-requests": "read"
   },
   "cc-ci-fix-oidc.yml": {
-    "actions": "read",
-    "contents": "write",
-    "id-token": "write",
-    "issues": "write",
-    "pull-requests": "write"
+    "contents": "read",
+    "id-token": "write"
   },
   "cc-ci-fix.yml": {
-    "actions": "read",
-    "contents": "write",
-    "issues": "write",
-    "pull-requests": "write"
+    "contents": "read",
+    "id-token": "write"
   },
   "cc-code-simplifier.yml": {
     "actions": "read",
@@ -36,8 +31,7 @@
   },
   "cc-conflict-fix.yml": {
     "contents": "read",
-    "id-token": "write",
-    "pull-requests": "write"
+    "id-token": "write"
   },
   "cc-dep-review.yml": {
     "contents": "read",
@@ -65,9 +59,8 @@
     "pull-requests": "write"
   },
   "cc-pr-review-responder.yml": {
-    "actions": "read",
-    "contents": "write",
-    "pull-requests": "write"
+    "contents": "read",
+    "id-token": "write"
   },
   "cc-release-notes.yml": {
     "contents": "read",
@@ -108,7 +101,8 @@
     "pull-requests": "write"
   },
   "openhands-pr-fix.yml": {
-    "contents": "read"
+    "contents": "read",
+    "id-token": "write"
   },
   "openhands-review.yml": {
     "contents": "read",
@@ -154,6 +148,7 @@
   "suite-ci.yml": {
     "actions": "read",
     "contents": "write",
+    "id-token": "write",
     "issues": "write",
     "pull-requests": "write"
   },

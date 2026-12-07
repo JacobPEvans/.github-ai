@@ -2,53 +2,111 @@ name: OpenHands PR Fix
 on:
   workflow_call:
     inputs:
-      pr: { type: number, required: true }
+      repository: { type: string, required: false, default: "" }
+      pr: { type: number, required: false, default: 0 }
+      head_branch: { type: string, required: false, default: "" }
       manual: { type: boolean, default: false }
       time_limit_minutes: { type: number, default: 0 }
       runner_label: { type: string, default: review }
-      model: { type: string, default: openhands-local-max }
+      model: { type: string, default: review-local }
     secrets:
       GH_APP_CLAUDE_BOT_ID: { required: false }
       GH_APP_CLAUDE_BOT_PRIVATE_KEY: { required: false }
+      OPENBAO_ADDR: { required: false }
       LLM_ROUTER_BASE_URL: { required: true }
       LLM_ROUTER_API_KEY: { required: false }
 concurrency:
-  group: openhands-pr-fix-${{ github.repository }}-${{ inputs.pr }}
+  group: openhands-pr-fix-${{ inputs.repository || github.repository }}-${{ inputs.pr || inputs.head_branch }}
   cancel-in-progress: false
 jobs:
   openhands-pr-fix:
     runs-on: ${{ inputs.runner_label }}
     timeout-minutes: ${{ github.event_name == 'pull_request' && 5 || ((inputs.manual || inputs.time_limit_minutes > 25) && 65 || 30) }}
-    permissions: { contents: read }
+    permissions: { contents: read, id-token: write }
+    env:
+      APP_KEY_CONFIGURED: ${{ secrets.GH_APP_CLAUDE_BOT_PRIVATE_KEY != '' }}
     steps:
+      - id: target
+        env:
+          TARGET: ${{ inputs.repository || github.repository }}
+        run: |
+          set -euo pipefail
+          if [[ ! "$TARGET" =~ ^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$ ]]; then
+            echo "::error::Invalid repository target; expected owner/name" >&2
+            exit 1
+          fi
+          owner="${TARGET%%/*}"
+          name="${TARGET#*/}"
+          {
+            printf 'repository=%s\n' "$TARGET"
+            printf 'owner=%s\n' "$owner"
+            printf 'name=%s\n' "$name"
+          } >> "$GITHUB_OUTPUT"
       - id: app-token
+        if: env.APP_KEY_CONFIGURED == 'true'
         uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3
         with:
           client-id: ${{ vars.GH_APP_CLAUDE_BOT_ID || secrets.GH_APP_CLAUDE_BOT_ID }}
           private-key: ${{ secrets.GH_APP_CLAUDE_BOT_PRIVATE_KEY }}
-          owner: ${{ github.repository_owner }}
-          repositories: ${{ github.event.repository.name }}
+          owner: ${{ steps.target.outputs.owner }}
+          repositories: ${{ steps.target.outputs.name }}
+      - name: Find the OpenBao GitHub-token role
+        id: oidc-role
+        if: env.APP_KEY_CONFIGURED != 'true'
+        env:
+          OWNER: ${{ steps.target.outputs.owner }}
+          ADDR: ${{ secrets.OPENBAO_ADDR }}
+        run: |
+          addr="${ADDR:-${OPENBAO_ADDR:-}}"
+          test -n "$addr" || { echo "::error::OPENBAO_ADDR is not set; the workflow reads its GitHub token from OpenBao" >&2; exit 1; }
+          echo "addr=$addr" >> "$GITHUB_OUTPUT"
+          echo "role=openhands-write-${OWNER,,}" >> "$GITHUB_OUTPUT"
+      - name: Read the GitHub token from OpenBao
+        id: oidc-token
+        if: env.APP_KEY_CONFIGURED != 'true'
+        uses: hashicorp/vault-action@892a26828f195e65540a40b4768ae4571f51ebfc # v4.0.0
+        with:
+          url: ${{ steps.oidc-role.outputs.addr }}
+          method: jwt
+          path: github-actions
+          role: ${{ steps.oidc-role.outputs.role }}
+          jwtGithubAudience: https://github.com/${{ steps.target.outputs.owner }}
+          exportEnv: false
+          exportToken: false
+          secrets: |
+            github/token/${{ steps.oidc-role.outputs.role }} token | GITHUB_TOKEN ;
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
-          repository: ${{ github.repository }}
-          token: ${{ steps.app-token.outputs.token }}
+          repository: ${{ steps.target.outputs.repository }}
+          token: ${{ steps.oidc-token.outputs.GITHUB_TOKEN || steps.app-token.outputs.token }}
           fetch-depth: 0
           persist-credentials: true
       - id: precheck
         env:
-          GH_TOKEN: ${{ steps.app-token.outputs.token }}
+          GH_TOKEN: ${{ steps.oidc-token.outputs.GITHUB_TOKEN || steps.app-token.outputs.token }}
+          GH_REPO: ${{ steps.target.outputs.repository }}
           MANUAL: ${{ inputs.manual }}
           PR_NUMBER: ${{ inputs.pr }}
+          HEAD_BRANCH: ${{ inputs.head_branch }}
         run: |
           set -euo pipefail
+          if [[ "$PR_NUMBER" == "0" || -z "$PR_NUMBER" ]]; then
+            if [[ -z "$HEAD_BRANCH" ]]; then
+              echo "::error::Provide either pr or head_branch" >&2
+              exit 1
+            fi
+            PR_NUMBER="$(gh pr view "$HEAD_BRANCH" --json number --jq .number)"
+          fi
+          printf 'pr_number=%s\n' "$PR_NUMBER" >> "$GITHUB_OUTPUT"
           printf 'started_at=%s\n' "$(date -u +'%Y-%m-%dT%H:%M:%SZ')" >> "$GITHUB_OUTPUT"
           gh pr checkout "$PR_NUMBER"
-          run_agent="$(gh pr view "$PR_NUMBER" --json state,isCrossRepository,mergeable,mergeStateStatus,statusCheckRollup,labels --jq '(.state == "OPEN" and .isCrossRepository == false) and (env.MANUAL == "true" or (((.mergeable == "CONFLICTING" or .mergeStateStatus == "DIRTY" or any(.statusCheckRollup[]?; ((.conclusion // "" | ascii_upcase) == "FAILURE" or (.conclusion // "" | ascii_upcase) == "ERROR" or (.conclusion // "" | ascii_upcase) == "TIMED_OUT" or (.conclusion // "" | ascii_upcase) == "CANCELLED" or (.conclusion // "" | ascii_upcase) == "ACTION_REQUIRED" or (.conclusion // "" | ascii_upcase) == "STARTUP_FAILURE" or (.state // "" | ascii_upcase) == "FAILURE"))) and all(.labels[]?; .name != "openhands:blocked")))')"
+          run_agent="$(gh pr view "$PR_NUMBER" --json state,isCrossRepository,mergeable,mergeStateStatus,statusCheckRollup,labels --jq '(.state == "OPEN" and .isCrossRepository == false) and (env.MANUAL == "true" or ((.mergeable == "CONFLICTING" or .mergeStateStatus == "DIRTY" or any(.statusCheckRollup[]?; (((.conclusion // "" | ascii_upcase) | IN("FAILURE", "ERROR", "TIMED_OUT", "CANCELLED", "ACTION_REQUIRED", "STARTUP_FAILURE")) or ((.state // "" | ascii_upcase) == "FAILURE")))) and all(.labels[]?; .name != "openhands:blocked")))')"
           printf 'run_agent=%s\n' "$run_agent" >> "$GITHUB_OUTPUT"
       - if: steps.precheck.outputs.run_agent == 'true'
         env:
-          GH_TOKEN: ${{ steps.app-token.outputs.token }}
-          PR_NUMBER: ${{ inputs.pr }}
+          GH_TOKEN: ${{ steps.oidc-token.outputs.GITHUB_TOKEN || steps.app-token.outputs.token }}
+          GH_REPO: ${{ steps.target.outputs.repository }}
+          PR_NUMBER: ${{ steps.precheck.outputs.pr_number }}
         run: gh pr edit "$PR_NUMBER" --remove-label 'openhands:fix,openhands:mergeable,openhands:blocked,openhands:close-recommended,needs-lead' || true
       - if: steps.precheck.outputs.run_agent == 'true'
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
@@ -70,9 +128,10 @@ jobs:
       - id: prompt
         if: steps.precheck.outputs.run_agent == 'true'
         env:
-          GH_TOKEN: ${{ steps.app-token.outputs.token }}
-          PR_NUMBER: ${{ inputs.pr }}
-          REPOSITORY: ${{ github.repository }}
+          GH_TOKEN: ${{ steps.oidc-token.outputs.GITHUB_TOKEN || steps.app-token.outputs.token }}
+          GH_REPO: ${{ steps.target.outputs.repository }}
+          PR_NUMBER: ${{ steps.precheck.outputs.pr_number }}
+          REPOSITORY: ${{ steps.target.outputs.repository }}
           TIME_LIMIT: ${{ inputs.time_limit_minutes > 0 && inputs.time_limit_minutes || (inputs.manual && 60 || 25) }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
@@ -95,7 +154,7 @@ jobs:
         continue-on-error: true
         uses: ./.ai-workflows/.github/actions/run-ai-agent
         env:
-          GH_TOKEN: ${{ steps.app-token.outputs.token }}
+          GH_TOKEN: ${{ steps.oidc-token.outputs.GITHUB_TOKEN || steps.app-token.outputs.token }}
         with:
           agent: openhands
           openhands_model: ${{ inputs.model }}
@@ -104,15 +163,37 @@ jobs:
           api_key: ${{ secrets.LLM_ROUTER_API_KEY }}
           prompt: ${{ steps.skill.outputs.content }}
           working_directory: ${{ github.workspace }}
+      - id: app-token-final
+        if: always() && steps.precheck.outputs.run_agent == 'true' && env.APP_KEY_CONFIGURED == 'true'
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3
+        with:
+          client-id: ${{ vars.GH_APP_CLAUDE_BOT_ID || secrets.GH_APP_CLAUDE_BOT_ID }}
+          private-key: ${{ secrets.GH_APP_CLAUDE_BOT_PRIVATE_KEY }}
+          owner: ${{ steps.target.outputs.owner }}
+          repositories: ${{ steps.target.outputs.name }}
+      - id: oidc-token-final
+        if: always() && steps.precheck.outputs.run_agent == 'true' && env.APP_KEY_CONFIGURED != 'true'
+        uses: hashicorp/vault-action@892a26828f195e65540a40b4768ae4571f51ebfc # v4.0.0
+        with:
+          url: ${{ steps.oidc-role.outputs.addr }}
+          method: jwt
+          path: github-actions
+          role: ${{ steps.oidc-role.outputs.role }}
+          jwtGithubAudience: https://github.com/${{ steps.target.outputs.owner }}
+          exportEnv: false
+          exportToken: false
+          secrets: |
+            github/token/${{ steps.oidc-role.outputs.role }} token | GITHUB_TOKEN ;
       - if: always() && steps.precheck.outputs.run_agent == 'true'
         env:
-          GH_TOKEN: ${{ steps.app-token.outputs.token }}
-          PR_NUMBER: ${{ inputs.pr }}
+          GH_TOKEN: ${{ steps.oidc-token-final.outputs.GITHUB_TOKEN || steps.app-token-final.outputs.token }}
+          GH_REPO: ${{ steps.target.outputs.repository }}
+          PR_NUMBER: ${{ steps.precheck.outputs.pr_number }}
           RUN_STARTED_AT: ${{ steps.precheck.outputs.started_at }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
           set -euo pipefail
-          outcome="$(gh pr view "$PR_NUMBER" --json mergeable,statusCheckRollup --jq 'if .mergeable == "MERGEABLE" and ([.statusCheckRollup[]? | select((.conclusion // "" | ascii_upcase) == "FAILURE" or (.conclusion // "" | ascii_upcase) == "ERROR" or (.conclusion // "" | ascii_upcase) == "TIMED_OUT" or (.conclusion // "" | ascii_upcase) == "CANCELLED" or (.conclusion // "" | ascii_upcase) == "ACTION_REQUIRED" or (.conclusion // "" | ascii_upcase) == "STARTUP_FAILURE")] | length == 0) then "mergeable" else "blocked" end')"
+          outcome="$(gh pr view "$PR_NUMBER" --json mergeable,statusCheckRollup --jq 'if .mergeable == "MERGEABLE" and ([.statusCheckRollup[]? | select(((.conclusion // "" | ascii_upcase) | IN("FAILURE", "ERROR", "TIMED_OUT", "CANCELLED", "ACTION_REQUIRED", "STARTUP_FAILURE")))] | length == 0) then "mergeable" else "blocked" end')"
           if [[ "$outcome" == mergeable ]]; then gh pr edit "$PR_NUMBER" --add-label openhands:mergeable; else gh pr edit "$PR_NUMBER" --add-label openhands:blocked,needs-lead; fi
           has_comment="$(gh pr view "$PR_NUMBER" --json comments --jq 'any(.comments[]?; ((.body // "") | contains("<!-- openhands-pr-fix -->")) and .createdAt > env.RUN_STARTED_AT)')"
           if [[ "$has_comment" != true ]]; then gh pr comment "$PR_NUMBER" --body "$(printf '<!-- openhands-pr-fix -->\nOutcome: %s\nRun: %s' "$outcome" "$RUN_URL")"; fi

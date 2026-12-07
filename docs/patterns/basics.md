@@ -72,7 +72,7 @@ fidelity and zero escaping.
 
 Used by workflows whose prompts need runtime values (SHAs, repo names).
 
-**Workflows**: ci-fix, post-merge-docs-review, post-merge-tests
+**Workflows**: post-merge-docs-review, post-merge-tests
 
 **How it works**: Pass values via `env:` on the render step, then name them as positional args to `render-prompt.sh`:
 
@@ -94,7 +94,7 @@ The prompt file uses `${MERGE_SHA}` and `${REPO_FULL_NAME}` as placeholders.
 Used by workflows with a pre-check job that decides whether to run the expensive Claude step.
 
 **Workflows**: best-practices (check-recent-activity), post-merge-docs-review (check-relevance), post-merge-tests (check-test-infra),
-ci-fix (should-fix), issue-resolver (eligibility check), cc-dep-review (eligibility check), cc-release-notes (head-SHA dedup)
+issue-resolver (eligibility check), cc-dep-review (eligibility check), cc-release-notes (head-SHA dedup)
 
 **Structure**: Two jobs — a lightweight gating job followed by the Claude job that only runs if the gate passes:
 
@@ -121,25 +121,9 @@ Used when workflow logic exceeds the 5-line inline threshold.
 
 **Workflows and their extracted scripts**:
 
-- ci-fix: `find-pr.js`, `check-attempts.js`, `post-attempt-comment.js`, `get-failure-logs.js`
 - best-practices: `check-recent-activity.js`
 - post-merge-docs-review: `check-docs-relevance.js`
 - post-merge-tests: `check-test-infra.js`
 - issue-resolver: `check-eligibility.js`
-
-```yaml
-- uses: actions/github-script@v8
-  with:
-    script: |
-      const run = require('./.ai-workflows/.github/scripts/ci-fix/find-pr.js');
-      await run({ github, context, core });
-```
-
-```javascript
-// .github/scripts/ci-fix/find-pr.js
-module.exports = async ({ github, context, core }) => {
-  // All logic here
-};
-```
 
 Pass dynamic values (issue numbers, SHAs) via `env:` on the step, read via `process.env` in the script.
