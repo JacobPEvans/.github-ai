@@ -98,12 +98,17 @@ on:
 permissions:
   actions: read
   contents: write
-  id-token: write
   issues: write
   pull-requests: write
 
 jobs:
   ci-fix:
+    permissions:
+      actions: read
+      contents: write
+      id-token: write
+      issues: write
+      pull-requests: write
     if: >-
       (inputs.failure_conclusion || github.event.workflow_run.conclusion) == 'failure' &&
       (inputs.failure_head_branch || github.event.workflow_run.head_branch) != 'main' &&
