@@ -223,7 +223,7 @@ test('target outputs are used for repository operations and GH_REPO', () => {
 test('the outcome step applies the two outcome labels', () => {
   const finalText = stepText(job.steps.at(-1));
   expect(finalText).toContain('--add-label openhands:mergeable');
-  expect(finalText).toContain('--add-label openhands:blocked,needs-lead');
+  expect(finalText).toContain('--add-label openhands:blocked,needs:lead');
   expect(finalText).toContain('elif [[ "$outcome" == blocked ]]');
 });
 

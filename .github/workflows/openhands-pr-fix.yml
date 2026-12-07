@@ -101,7 +101,7 @@ jobs:
           GH_TOKEN: ${{ steps.oidc-token.outputs.GITHUB_TOKEN || steps.app-token.outputs.token }}
           GH_REPO: ${{ steps.target.outputs.repository }}
           PR_NUMBER: ${{ steps.precheck.outputs.pr_number }}
-        run: gh pr edit "$PR_NUMBER" --remove-label 'openhands:fix,openhands:mergeable,openhands:blocked,openhands:close-recommended,needs-lead' || true
+        run: gh pr edit "$PR_NUMBER" --remove-label 'openhands:fix,openhands:mergeable,openhands:blocked,openhands:close-recommended,needs:lead' || true
       - if: steps.precheck.outputs.run_agent == 'true'
         uses: ./.ai-workflows/.github/actions/checkout-prompts
         with:
