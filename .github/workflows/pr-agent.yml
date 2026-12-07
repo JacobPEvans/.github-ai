@@ -184,8 +184,11 @@ jobs:
           path: .ai-workflows
           persist-credentials: false
 
-      # Verdict mode only. Its token reads the check run that PR-Agent publishes
-      # and posts the verdict, so the job fails when the mint fails.
+      # Verdict mode only. run.sh hands this token to PR-Agent as
+      # GITHUB__USER_TOKEN: PR-Agent posts its review to the pull request
+      # (pull-requests: write) and publishes the verdict check run (checks:
+      # write), and run.sh reads that check run back. The job fails when the
+      # mint fails.
       - name: Mint the verdict token
         id: verdict-token
         if: inputs.verdict
