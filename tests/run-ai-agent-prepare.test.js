@@ -190,10 +190,10 @@ describe('agent job token scope', () => {
         if (file === 'openhands-pr-fix.yml' && name === 'openhands-pr-fix') {
           expect(Object.keys(job.env || {})).toEqual(['APP_KEY_CONFIGURED']);
           expect(job.env.APP_KEY_CONFIGURED).toBe("${{ secrets.GH_APP_CLAUDE_BOT_PRIVATE_KEY != '' }}");
-          expect(job.steps.slice(0, 4).map((step) => step.id)).toEqual(['target', 'app-token', 'oidc-role', 'oidc-token']);
-          expect(job.steps[1].if).toBe("env.APP_KEY_CONFIGURED == 'true'");
-          expect(job.steps[2].if).toBe("env.APP_KEY_CONFIGURED != 'true'");
+          expect(job.steps.slice(0, 5).map((step) => step.id)).toEqual(['scripts', 'target', 'app-token', 'oidc-role', 'oidc-token']);
+          expect(job.steps[2].if).toBe("env.APP_KEY_CONFIGURED == 'true'");
           expect(job.steps[3].if).toBe("env.APP_KEY_CONFIGURED != 'true'");
+          expect(job.steps[4].if).toBe("env.APP_KEY_CONFIGURED != 'true'");
           const { env: _env, steps, ...jobWithoutEnv } = job;
           const mintSteps = ['app-token', 'oidc-role', 'oidc-token', 'app-token-final', 'oidc-token-final'];
           checkedJob = { ...jobWithoutEnv, steps: steps.filter((step) => !mintSteps.includes(step.id)) };
