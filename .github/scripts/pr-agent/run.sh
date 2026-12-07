@@ -7,6 +7,7 @@
 #
 # Env: BASE_URL API_KEY JOB_TOKEN MODEL MAX_TOKENS JOB_TIMEOUT_MINUTES RUBRIC_FILE
 #      PR_URL RUN_REVIEW RUN_IMPROVE RUN_DESCRIBE
+#      Verdict mode (VERDICT=true) also needs HEAD_SHA REPOSITORY and reads GITHUB_API_URL.
 set -euo pipefail
 
 # shellcheck source-path=SCRIPTDIR
@@ -19,9 +20,15 @@ set -euo pipefail
 : "${RUBRIC_FILE:?RUBRIC_FILE is required}"
 : "${PR_URL:?PR_URL is required}"
 
+# Verdict mode reads the check run that PR-Agent publishes for this head commit.
+if [ "${VERDICT:-false}" = "true" ]; then
+  : "${HEAD_SHA:?HEAD_SHA is required when VERDICT is true}"
+  : "${REPOSITORY:?REPOSITORY is required when VERDICT is true}"
+fi
+
 # Pinned by digest as well as tag: the tag is mutable, and a review's behaviour
 # should change only when this line does. Renovate tracks the tag.
-image="pragent/pr-agent:0.45.0@sha256:e6463e802562daa47db51950de84100a5679472844926d77d53911e529398ee5"
+image="pragent/pr-agent:0.51.0@sha256:efc0620032694a336ab3d66720fed59507f5098c0a403244e200b1d976538007"
 
 reviewer_instructions="$(python3 -c 'import sys, tomllib; print(tomllib.load(open(sys.argv[1], "rb"))["pr_reviewer"]["extra_instructions"], end="")' "$RUBRIC_FILE")"
 suggestion_instructions="$(python3 -c 'import sys, tomllib; print(tomllib.load(open(sys.argv[1], "rb"))["pr_code_suggestions"]["extra_instructions"], end="")' "$RUBRIC_FILE")"
@@ -61,6 +68,12 @@ trap 'rm -f "$env_file"' EXIT
   # Review labels would need issues: write to create a label that is missing.
   echo "PR_REVIEWER__ENABLE_REVIEW_LABELS_SECURITY=false"
   echo "PR_REVIEWER__ENABLE_REVIEW_LABELS_EFFORT=false"
+  # The merge verdict is published as the check run that verdict mode reads back.
+  if [ "${VERDICT:-false}" = "true" ]; then
+    echo "PR_REVIEWER__REQUIRE_MERGE_RECOMMENDATION=true"
+    echo "PR_REVIEWER__REQUIRE_RISK_ASSESSMENT=true"
+    echo "PR_REVIEWER__PUBLISH_MERGE_RECOMMENDATION_STATUS=true"
+  fi
 } > "$env_file"
 export OPENAI__KEY="$API_KEY"
 export OPENAI__API_BASE="$BASE_URL"
@@ -92,6 +105,38 @@ run_tool() {
 failed() { grep -q "Failed to process the command\." "$log"; }
 gateway_reason() { bash "$(dirname "$0")/../shared/gateway-failure.sh" classify "$log"; }
 
+# Reads the PR Agent - Review check run for the head commit and maps its
+# conclusion to the job result. Anything other than success or neutral fails.
+verdict_gate() {
+  local body status conclusion
+  body="$(mktemp)"
+  status="$(curl -sS -o "$body" -w '%{http_code}' \
+    -H @<(printf 'Authorization: Bearer %s\n' "$JOB_TOKEN") \
+    -H 'Accept: application/vnd.github+json' \
+    "${GITHUB_API_URL:-https://api.github.com}/repos/$REPOSITORY/commits/$HEAD_SHA/check-runs?check_name=PR%20Agent%20-%20Review")" || true
+  conclusion="$(python3 -c '
+import json, sys
+runs = json.load(open(sys.argv[1])).get("check_runs", [])
+runs.sort(key=lambda r: r.get("completed_at") or r.get("started_at") or "", reverse=True)
+print(runs[0].get("conclusion") or "" if runs else "")
+' "$body")" || conclusion=""
+  rm -f "$body"
+  case "$conclusion" in
+    success | neutral)
+      echo "PR Agent verdict: $conclusion"
+      exit 0
+      ;;
+    failure)
+      echo "::error::PR Agent verdict: changes required"
+      exit 1
+      ;;
+    *)
+      echo "::error::PR Agent verdict was not published (HTTP ${status:-000})"
+      exit 1
+      ;;
+  esac
+}
+
 for tool in $tools; do
   echo "::group::pr-agent $tool"
   run_tool "$tool"
@@ -108,6 +153,12 @@ for tool in $tools; do
     # "AI review not performed" check run and an ops alert. The remaining tools
     # would hit the same refusal, so they are not run.
     reason="$(gateway_reason)"
+    # Verdict mode has no verdict to gate on, so a gateway failure fails closed.
+    if [ -n "$reason" ] && [ "${VERDICT:-false}" = "true" ]; then
+      echo "$reason" > gateway-reason.txt
+      echo "::error::pr-agent $tool: router gateway failure ($reason); review not performed."
+      exit 1
+    fi
     if [ -n "$reason" ]; then
       echo "$reason" > gateway-reason.txt
       echo "::warning::pr-agent $tool: router gateway failure ($reason); review not performed."
@@ -117,3 +168,7 @@ for tool in $tools; do
     exit 1
   fi
 done
+
+if [ "${VERDICT:-false}" = "true" ]; then
+  verdict_gate
+fi

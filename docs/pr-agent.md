@@ -38,6 +38,13 @@ number rather than the settings loader's null token because PR-Agent
 re-reads its environment with casting off once it applies repo settings, and
 the token then reaches the completion client as a literal string.
 
+In verdict mode (`verdict: true`) the outcome maps to the job result:
+`success` or `neutral` on the `PR Agent - Review` check passes the job and
+prints `PR Agent verdict: <conclusion>`; `failure` (changes required) fails
+it; any other result, including no check run or an API error, fails it with
+`PR Agent verdict was not published` and the HTTP status. A router gateway
+failure also fails the job in verdict mode, because no verdict means no merge.
+
 This is deliberate: the workflow this replaced reported success while doing
 nothing for weeks, because "router credential not configured" was a
 skip-and-succeed path. The org ruleset runs this workflow as a required check
@@ -65,13 +72,19 @@ request over the API — and the image is pinned by digest in
 | Input | Default | Meaning |
 | --- | --- | --- |
 | `runner_label` | `self-hosted` | Runner label; must reach the router |
-| `model` | `medium` | Private repos: router **capability name** (never a vendor id) one `LLM_ROUTER_API_KEY` may call |
+| `model` | `medium` | Private repos: router **capability name** (not a vendor id) that `LLM_ROUTER_API_KEY` may call |
 | `oss_model` | `review-oss` | Open-source repos: router capability name one `LLM_ROUTER_OSS_API_KEY` may call |
 | `max_tokens` | `65536` | Input context to assume for the model (`custom_model_max_tokens`) |
 | `timeout_minutes` | `5` | Maximum job time; pull-request runs are capped at five minutes |
 | `review` | `true` | Run the review tool |
 | `improve` | `false` | Run the improve tool |
 | `describe` | `false` | Run the describe tool (rewrites title and body) |
+| `verdict` | `false` | Publish PR-Agent's merge verdict as the `PR Agent - Review` check; fail unless it passes (see [Failure contract](#failure-contract)) |
+| `verdict_model` | `review-local` | Router capability used in verdict mode; the local-only review role |
+
+In verdict mode the router key is always `LLM_ROUTER_API_KEY`, whatever the repository visibility, because the
+verdict role is local-only. The verdict is for pull requests written by local agents, and it needs
+`GH_APP_CLAUDE_BOT_PRIVATE_KEY` to mint the token that reads the check run.
 
 ## Configuration
 
