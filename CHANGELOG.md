@@ -5,6 +5,24 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/),
 and this project adheres to [Semantic Versioning](https://semver.org/).
 
+## [4.0.0](https://github.com/JacobPEvans/.github-ai/compare/v2.107.0...v4.0.0) (2026-12-07)
+
+
+### ⚠ BREAKING CHANGES
+
+* **fixers:** forward the old fixer workflows to openhands-pr-fix ([#428](https://github.com/JacobPEvans/.github-ai/issues/428))
+
+### Features
+
+* **fixers:** forward the old fixer workflows to openhands-pr-fix ([#428](https://github.com/JacobPEvans/.github-ai/issues/428)) ([bc2cb18](https://github.com/JacobPEvans/.github-ai/commit/bc2cb1896b96f2dede819b609587252ff040a01a))
+* **pr-agent:** opt-in merge verdict that fails on changes_required ([#430](https://github.com/JacobPEvans/.github-ai/issues/430)) ([cccb3da](https://github.com/JacobPEvans/.github-ai/commit/cccb3daa9b0ea106494769f63ece8465978c968f))
+
+
+### Bug Fixes
+
+* **fixers:** report a merged pull request as merged ([#433](https://github.com/JacobPEvans/.github-ai/issues/433)) ([ee08f87](https://github.com/JacobPEvans/.github-ai/commit/ee08f87c2164155657b59893da0fbf119683e284))
+* **fixers:** request the identity token for the running repository's owner ([#432](https://github.com/JacobPEvans/.github-ai/issues/432)) ([3d92a0b](https://github.com/JacobPEvans/.github-ai/commit/3d92a0b352a72fdba189c5949d19df5a5131808c))
+
 ## [2.107.0](https://github.com/JacobPEvans/.github-ai/compare/v2.106.0...v2.107.0) (2026-12-07)
 
 
