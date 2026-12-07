@@ -7,6 +7,17 @@ const fixture = JSON.parse(readFileSync(join(__dirname, 'fixtures', 'ai-merge-ga
 const workflow = (name) => Bun.YAML.parse(readFileSync(join('.github', 'workflows', name), 'utf8'));
 const frontdoor = workflow('ai-merge-gate.yml');
 const gate = workflow('_ai-merge-gate.yml');
+const ignoredCondition = "((github.event.action == 'labeled' || github.event.action == 'unlabeled') && !contains(fromJSON('[\"policy-gate-override\",\"leak-review-override\",\"security-review-override\",\"semantic-review-override\",\"code-review-override\"]'), github.event.label.name))";
+const overrideLabels = [
+  'policy-gate-override', 'leak-review-override', 'security-review-override',
+  'semantic-review-override', 'code-review-override',
+];
+
+function ignoredConditionIn(text) {
+  const start = text.indexOf("((github.event.action == 'labeled'");
+  const end = text.indexOf('github.event.label.name))', start);
+  return start === -1 || end === -1 ? '' : text.slice(start, end + 'github.event.label.name))'.length);
+}
 
 test('the OIDC entry is the same graph with id-token: write on each review job only', () => {
   const oidc = workflow('_ai-merge-gate-oidc.yml');
@@ -40,6 +51,28 @@ test('every reusable gate job skips a closed pull request', () => {
     const reusable = workflow(name);
     for (const [job, config] of Object.entries(reusable.jobs)) {
       expect(config.if, `${name}:${job}`).toContain("github.event.action != 'closed'");
+    }
+  }
+});
+
+test('both reusable gates skip unrelated label events without cancelling reviews', () => {
+  for (const name of ['_ai-merge-gate.yml', '_ai-merge-gate-oidc.yml']) {
+    const reusable = workflow(name);
+    const group = reusable.concurrency.group;
+    expect(group).toContain(ignoredCondition);
+    expect(group).toContain("format('-ignored-{0}', github.run_id)");
+    expect(reusable.concurrency['cancel-in-progress']).toBe(true);
+
+    const conditions = [group, ...Object.entries(reusable.jobs).map(([job, config]) => {
+      expect(config.if, `${name}:${job}`).toContain(`!${ignoredCondition}`);
+      return config.if;
+    })].map(ignoredConditionIn);
+
+    for (const condition of conditions) {
+      expect(condition).toBe(ignoredCondition);
+      expect([...condition.matchAll(/github\.event\.action == '([^']+)'/g)].map((match) => match[1]))
+        .toEqual(['labeled', 'unlabeled']);
+      for (const label of overrideLabels) expect(condition).toContain(label);
     }
   }
 });
@@ -143,7 +176,7 @@ test('the gate fails when a pull request closes without merging', () => {
 test('the final check waits for every required job and only accepts draft skips', () => {
   const final = gate.jobs.gate;
   expect(final.needs).toEqual(fixture.required_jobs);
-  expect(final.if).toBe("${{ !cancelled() && (github.event.action != 'closed' || !github.event.pull_request.merged) }}");
+  expect(final.if).toBe("${{ !cancelled() && (github.event.action != 'closed' || !github.event.pull_request.merged) && !" + ignoredCondition + " }}");
   expect(final.steps[1].run).toContain('copilot');
   const script = final.steps[2].run;
   expect(script).toContain('failure|cancelled)');
