@@ -101,3 +101,57 @@ test('the outcome step applies the two outcome labels', () => {
   expect(finalStep.run).toContain('--add-label openhands:mergeable');
   expect(finalStep.run).toContain('--add-label openhands:blocked,needs-lead');
 });
+
+test('the workflow jq expressions evaluate precheck and final outcomes', () => {
+  const source = readFileSync('.github/workflows/openhands-pr-fix.yml', 'utf8');
+  const extract = (jsonFields) => {
+    const match = source.match(new RegExp(`--json ${jsonFields} --jq '([^']+)'`));
+    expect(match).not.toBeNull();
+    return match[1];
+  };
+  const precheck = extract('state,isCrossRepository,mergeable,mergeStateStatus,statusCheckRollup,labels');
+  const final = extract('mergeable,statusCheckRollup');
+  const evaluate = (expression, input, manual) => {
+    let result;
+    try {
+      result = Bun.spawnSync(['jq', '-r', expression], {
+        env: { ...process.env, MANUAL: manual ? 'true' : 'false' },
+        stdin: Buffer.from(JSON.stringify(input)),
+      });
+    } catch (error) {
+      throw new Error(`jq is required to evaluate workflow expressions: ${error.message}`);
+    }
+    if (result.exitCode !== 0) {
+      throw new Error(`jq failed to evaluate workflow expression: ${Buffer.from(result.stderr).toString().trim()}`);
+    }
+    return Buffer.from(result.stdout).toString().trim();
+  };
+  const conflicted = {
+    state: 'OPEN',
+    isCrossRepository: false,
+    mergeable: 'CONFLICTING',
+    mergeStateStatus: 'DIRTY',
+    statusCheckRollup: [],
+    labels: [],
+  };
+  expect(evaluate(precheck, conflicted, false)).toBe('true');
+  expect(evaluate(precheck, { ...conflicted, labels: [{ name: 'openhands:blocked' }] }, false)).toBe('false');
+  expect(evaluate(precheck, conflicted, true)).toBe('true');
+  expect(evaluate(precheck, { ...conflicted, state: 'CLOSED' }, true)).toBe('false');
+  const clean = {
+    state: 'OPEN',
+    isCrossRepository: false,
+    mergeable: 'MERGEABLE',
+    mergeStateStatus: 'CLEAN',
+    statusCheckRollup: [{ conclusion: 'SUCCESS' }],
+    labels: [],
+  };
+  expect(evaluate(precheck, clean, false)).toBe('false');
+  expect(evaluate(precheck, { ...clean, statusCheckRollup: [{ conclusion: 'failure' }] }, false)).toBe('true');
+  expect(evaluate(final, {
+    mergeable: 'MERGEABLE',
+    statusCheckRollup: [{ conclusion: 'SUCCESS' }, { conclusion: null, state: 'PENDING' }],
+  }, false)).toBe('mergeable');
+  expect(evaluate(final, { mergeable: 'MERGEABLE', statusCheckRollup: [{ conclusion: 'FAILURE' }] }, false)).toBe('blocked');
+  expect(evaluate(final, { mergeable: 'CONFLICTING', statusCheckRollup: [] }, false)).toBe('blocked');
+});
