@@ -70,7 +70,7 @@ jobs:
           method: jwt
           path: github-actions
           role: ${{ steps.oidc-role.outputs.role }}
-          jwtGithubAudience: https://github.com/${{ steps.target.outputs.owner }}
+          jwtGithubAudience: https://github.com/${{ github.repository_owner }}
           exportEnv: false
           exportToken: false
           secrets: |
@@ -179,7 +179,7 @@ jobs:
           method: jwt
           path: github-actions
           role: ${{ steps.oidc-role.outputs.role }}
-          jwtGithubAudience: https://github.com/${{ steps.target.outputs.owner }}
+          jwtGithubAudience: https://github.com/${{ github.repository_owner }}
           exportEnv: false
           exportToken: false
           secrets: |
