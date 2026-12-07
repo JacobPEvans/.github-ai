@@ -152,8 +152,11 @@ function checksBlocker(allRuns, statuses, pr) {
   // merge-hold is decided from the live label (held), not from the status written before this run.
   const status = statuses.find((item) => item.context !== 'merge-hold' && item.state !== 'success');
   if (status) return `status:${status.context}`;
-  const gate = runs.find((check) => GATE_CHECK.test(check.name))
-    || (repoGateAllowed(pr) ? runs.find((check) => REPO_GATE_CHECK.test(check.name)) : undefined);
+  // A skipped gate run comes from an ignored event and never stands for the verdict.
+  const newestNonSkippedGate = (pattern) => runs.filter((check) => pattern.test(check.name) && check.conclusion !== 'skipped')
+    .sort((a, b) => (b.id ?? 0) - (a.id ?? 0))[0];
+  const gate = newestNonSkippedGate(GATE_CHECK)
+    || (repoGateAllowed(pr) ? newestNonSkippedGate(REPO_GATE_CHECK) : undefined);
   if (!gate || gate.conclusion !== 'success') return 'no-gate-success';
   return '';
 }

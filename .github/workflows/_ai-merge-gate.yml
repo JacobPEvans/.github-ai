@@ -36,8 +36,9 @@ on:
         description: Org gitleaks-action license key; the scan fails closed without it.
         required: false
 
+# Other label events leave verdicts unchanged, so they skip reviews and avoid cancelling in-flight work.
 concurrency:
-  group: ai-merge-gate-${{ github.repository }}-${{ github.event.pull_request.number || github.run_id }}
+  group: ai-merge-gate-${{ github.repository }}-${{ github.event.pull_request.number || github.run_id }}${{ ((github.event.action == 'labeled' || github.event.action == 'unlabeled') && !contains(fromJSON('["policy-gate-override","leak-review-override","security-review-override","semantic-review-override","code-review-override"]'), github.event.label.name)) && format('-ignored-{0}', github.run_id) || '' }}
   cancel-in-progress: true
 
 permissions:
@@ -48,7 +49,7 @@ permissions:
 jobs:
   gitleaks:
     name: Gitleaks secret scan
-    if: github.event.action != 'closed'
+    if: github.event.action != 'closed' && !((github.event.action == 'labeled' || github.event.action == 'unlabeled') && !contains(fromJSON('["policy-gate-override","leak-review-override","security-review-override","semantic-review-override","code-review-override"]'), github.event.label.name))
     # Needs no router or OpenBao: a hosted runner keeps it from queueing behind the self-hosted review pool.
     runs-on: ubuntu-24.04
     timeout-minutes: 5
@@ -71,7 +72,7 @@ jobs:
 
   router:
     name: Review router availability
-    if: github.event.action != 'closed'
+    if: github.event.action != 'closed' && !((github.event.action == 'labeled' || github.event.action == 'unlabeled') && !contains(fromJSON('["policy-gate-override","leak-review-override","security-review-override","semantic-review-override","code-review-override"]'), github.event.label.name))
     # Needs no router or OpenBao: a hosted runner keeps it from queueing behind the self-hosted review pool.
     runs-on: ubuntu-24.04
     timeout-minutes: 2
@@ -95,7 +96,7 @@ jobs:
   leak:
     name: Leak review
     needs: router
-    if: github.event.action != 'closed' && needs.router.outputs.available == 'true' && !github.event.repository.private
+    if: github.event.action != 'closed' && needs.router.outputs.available == 'true' && !github.event.repository.private && !((github.event.action == 'labeled' || github.event.action == 'unlabeled') && !contains(fromJSON('["policy-gate-override","leak-review-override","security-review-override","semantic-review-override","code-review-override"]'), github.event.label.name))
     uses: ./.github/workflows/policy-gate.yml
     permissions:
       contents: read
@@ -116,7 +117,7 @@ jobs:
   security:
     name: Security review
     needs: router
-    if: github.event.action != 'closed' && needs.router.outputs.available == 'true'
+    if: github.event.action != 'closed' && needs.router.outputs.available == 'true' && !((github.event.action == 'labeled' || github.event.action == 'unlabeled') && !contains(fromJSON('["policy-gate-override","leak-review-override","security-review-override","semantic-review-override","code-review-override"]'), github.event.label.name))
     uses: ./.github/workflows/policy-gate.yml
     permissions:
       contents: read
@@ -135,7 +136,7 @@ jobs:
   semantic:
     name: Semantic review
     needs: router
-    if: github.event.action != 'closed' && needs.router.outputs.available == 'true'
+    if: github.event.action != 'closed' && needs.router.outputs.available == 'true' && !((github.event.action == 'labeled' || github.event.action == 'unlabeled') && !contains(fromJSON('["policy-gate-override","leak-review-override","security-review-override","semantic-review-override","code-review-override"]'), github.event.label.name))
     uses: ./.github/workflows/policy-gate.yml
     permissions:
       contents: read
@@ -155,7 +156,7 @@ jobs:
   code:
     name: Code review
     needs: router
-    if: github.event.action != 'closed' && needs.router.outputs.available == 'true'
+    if: github.event.action != 'closed' && needs.router.outputs.available == 'true' && !((github.event.action == 'labeled' || github.event.action == 'unlabeled') && !contains(fromJSON('["policy-gate-override","leak-review-override","security-review-override","semantic-review-override","code-review-override"]'), github.event.label.name))
     uses: ./.github/workflows/policy-gate.yml
     permissions:
       contents: read
@@ -173,12 +174,12 @@ jobs:
 
   size:
     name: PR size
-    if: github.event.action != 'closed'
+    if: github.event.action != 'closed' && !((github.event.action == 'labeled' || github.event.action == 'unlabeled') && !contains(fromJSON('["policy-gate-override","leak-review-override","security-review-override","semantic-review-override","code-review-override"]'), github.event.label.name))
     uses: ./.github/workflows/pr-size-gate.yml
 
   gate:
     name: AI Merge Gate
-    if: ${{ !cancelled() && (github.event.action != 'closed' || !github.event.pull_request.merged) }}
+    if: ${{ !cancelled() && (github.event.action != 'closed' || !github.event.pull_request.merged) && !((github.event.action == 'labeled' || github.event.action == 'unlabeled') && !contains(fromJSON('["policy-gate-override","leak-review-override","security-review-override","semantic-review-override","code-review-override"]'), github.event.label.name)) }}
     needs: [gitleaks, router, leak, security, semantic, size]
     # Needs no router or OpenBao: a hosted runner keeps it from queueing behind the self-hosted review pool.
     runs-on: ubuntu-24.04
