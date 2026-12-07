@@ -4,11 +4,13 @@ const { readFileSync } = require('node:fs');
 const workflow = Bun.YAML.parse(readFileSync('.github/workflows/openhands-pr-fix.yml', 'utf8'));
 const trigger = workflow.on ?? workflow[true];
 const job = workflow.jobs['openhands-pr-fix'];
+const dispatchWorkflow = Bun.YAML.parse(readFileSync('.github/workflows/openhands-pr-fix-dispatch.yml', 'utf8'));
 
 test('reusable trigger and inputs are fixed', () => {
   expect(Object.keys(trigger)).toEqual(['workflow_call']);
   const inputs = trigger.workflow_call.inputs;
-  expect(Object.keys(inputs)).toEqual(['pr', 'head_branch', 'manual', 'time_limit_minutes', 'runner_label', 'model']);
+  expect(Object.keys(inputs)).toEqual(['repository', 'pr', 'head_branch', 'manual', 'time_limit_minutes', 'runner_label', 'model']);
+  expect(inputs.repository).toMatchObject({ type: 'string', required: false, default: '' });
   expect(inputs.pr).toMatchObject({ type: 'number', required: false, default: 0 });
   expect(inputs.head_branch).toMatchObject({ type: 'string', required: false, default: '' });
   expect(inputs.manual).toMatchObject({ type: 'boolean', default: false });
@@ -17,9 +19,39 @@ test('reusable trigger and inputs are fixed', () => {
   expect(inputs.model).toMatchObject({ type: 'string', default: 'review-local' });
 });
 
+test('the target repository is resolved and validated before credentials', () => {
+  const target = job.steps[0];
+  expect(target.id).toBe('target');
+  expect(target.env).toEqual({ TARGET: '${{ inputs.repository || github.repository }}' });
+  expect(target.run).toContain('if [[ ! "$TARGET" =~ ^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$ ]]; then');
+  expect(target.run).toContain('echo "::error::Invalid repository target; expected owner/name" >&2');
+  expect(target.run).toContain('owner="${TARGET%%/*}"');
+  expect(target.run).toContain('name="${TARGET#*/}"');
+  expect(target.run).toContain("printf 'repository=%s\\n' \"$TARGET\"");
+  expect(target.run).toContain("printf 'owner=%s\\n' \"$owner\"");
+  expect(target.run).toContain("printf 'name=%s\\n' \"$name\"");
+  expect(target.run).not.toContain('${{');
+});
+
+test('the central dispatch workflow forwards one target to the reusable fixer', () => {
+  const trigger = dispatchWorkflow.on ?? dispatchWorkflow[true];
+  const job = dispatchWorkflow.jobs.fix;
+
+  expect(Object.keys(dispatchWorkflow.jobs)).toEqual(['fix']);
+  expect(trigger.workflow_dispatch.inputs.repository).toMatchObject({ type: 'string', required: true });
+  expect(job.uses).toBe('./.github/workflows/openhands-pr-fix.yml');
+  expect(job.with).toMatchObject({
+    repository: '${{ inputs.repository }}',
+    pr: '${{ fromJSON(inputs.pr) }}',
+    manual: true,
+  });
+  expect(Object.keys(job.secrets)).toEqual(['LLM_ROUTER_BASE_URL', 'LLM_ROUTER_API_KEY', 'OPENBAO_ADDR']);
+  expect(Object.keys(job.secrets).some((name) => name.startsWith('GH_APP_'))).toBe(false);
+});
+
 test('the pull request number is resolved once before checkout and reused by later steps', () => {
   const precheck = job.steps.find((step) => step.id === 'precheck');
-  expect(workflow.concurrency.group).toBe('openhands-pr-fix-${{ github.repository }}-${{ inputs.pr || inputs.head_branch }}');
+  expect(workflow.concurrency.group).toBe('openhands-pr-fix-${{ inputs.repository || github.repository }}-${{ inputs.pr || inputs.head_branch }}');
   expect(precheck.env.PR_NUMBER).toBe('${{ inputs.pr }}');
   expect(precheck.env.HEAD_BRANCH).toBe('${{ inputs.head_branch }}');
   expect(precheck.run.split('\n').slice(0, 2)).toEqual([
@@ -41,12 +73,15 @@ test('the organisation policy timeout expression is preserved', () => {
   expect(job['timeout-minutes']).toBe("${{ github.event_name == 'pull_request' && 5 || ((inputs.manual || inputs.time_limit_minutes > 25) && 65 || 30) }}");
 });
 
-test('the calling-repository token is scoped before any run step', () => {
-  const token = job.steps[0];
+test('the calling-repository token is scoped before credential-dependent run steps', () => {
+  const token = job.steps.find((step) => step.id === 'app-token');
+  const finalToken = job.steps.find((step) => step.id === 'app-token-final');
   expect(token.uses).toBe('actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc');
-  expect(token.with.owner).toBe('${{ github.repository_owner }}');
-  expect(token.with.repositories).toBe('${{ github.event.repository.name }}');
-  expect(job.steps.findIndex((step) => step.run)).toBeGreaterThan(0);
+  for (const appToken of [token, finalToken]) {
+    expect(appToken.with.owner).toBe('${{ steps.target.outputs.owner }}');
+    expect(appToken.with.repositories).toBe('${{ steps.target.outputs.name }}');
+  }
+  expect(job.steps.findIndex((step) => step.run && step.id !== 'target')).toBeGreaterThan(job.steps.indexOf(token));
 });
 
 test('uses the App token or the OpenBao OIDC token for the PR fixer', () => {
@@ -54,14 +89,16 @@ test('uses the App token or the OpenBao OIDC token for the PR fixer', () => {
   expect(job.permissions).toEqual({ contents: 'read', 'id-token': 'write' });
   expect(job.env).toEqual({ APP_KEY_CONFIGURED: "${{ secrets.GH_APP_CLAUDE_BOT_PRIVATE_KEY != '' }}" });
 
-  const [appToken, oidcRole, oidcToken] = job.steps;
+  const appToken = job.steps.find((step) => step.id === 'app-token');
+  const oidcRole = job.steps.find((step) => step.id === 'oidc-role');
+  const oidcToken = job.steps.find((step) => step.id === 'oidc-token');
   expect([appToken.id, oidcRole.id, oidcToken.id]).toEqual(['app-token', 'oidc-role', 'oidc-token']);
   expect(appToken.if).toBe("env.APP_KEY_CONFIGURED == 'true'");
   expect(oidcRole.if).toBe("env.APP_KEY_CONFIGURED != 'true'");
   expect(oidcToken.if).toBe("env.APP_KEY_CONFIGURED != 'true'");
 
   expect(oidcRole.env).toEqual({
-    OWNER: '${{ github.repository_owner }}',
+    OWNER: '${{ steps.target.outputs.owner }}',
     ADDR: '${{ secrets.OPENBAO_ADDR }}',
   });
   expect(oidcRole.run).toContain('addr="${ADDR:-${OPENBAO_ADDR:-}}"');
@@ -74,7 +111,7 @@ test('uses the App token or the OpenBao OIDC token for the PR fixer', () => {
     method: 'jwt',
     path: 'github-actions',
     role: '${{ steps.oidc-role.outputs.role }}',
-    jwtGithubAudience: 'https://github.com/${{ github.repository_owner }}',
+    jwtGithubAudience: 'https://github.com/${{ steps.target.outputs.owner }}',
     exportEnv: false,
     exportToken: false,
   });
@@ -118,6 +155,20 @@ test('the outcome step receives a freshly minted token after the agent', () => {
 
   expect(finalStep.if).toBe("always() && steps.precheck.outputs.run_agent == 'true'");
   expect(finalStep.env.GH_TOKEN).toBe('${{ steps.oidc-token-final.outputs.GITHUB_TOKEN || steps.app-token-final.outputs.token }}');
+});
+
+test('target outputs are used for repository operations and GH_REPO', () => {
+  const firstCheckout = job.steps.find((step) => step.uses?.startsWith('actions/checkout@'));
+  expect(firstCheckout.with.repository).toBe('${{ steps.target.outputs.repository }}');
+
+  const vaultSteps = job.steps.filter((step) => step.uses === 'hashicorp/vault-action@892a26828f195e65540a40b4768ae4571f51ebfc');
+  expect(vaultSteps).toHaveLength(2);
+  expect(vaultSteps.every((step) => step.with.jwtGithubAudience === 'https://github.com/${{ steps.target.outputs.owner }}')).toBe(true);
+  expect(job.steps.find((step) => step.id === 'prompt').env.REPOSITORY).toBe('${{ steps.target.outputs.repository }}');
+
+  const ghSteps = job.steps.filter((step) => typeof step.run === 'string' && /\bgh\b/.test(step.run));
+  expect(ghSteps.length).toBeGreaterThan(0);
+  expect(ghSteps.every((step) => step.env.GH_REPO === '${{ steps.target.outputs.repository }}')).toBe(true);
 });
 
 test('the outcome step applies the two outcome labels', () => {
