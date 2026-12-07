@@ -83,6 +83,44 @@ test('the organisation policy timeout expression is preserved', () => {
   expect(job['timeout-minutes']).toBe("${{ github.event_name == 'pull_request' && 5 || ((inputs.manual || inputs.time_limit_minutes > 25) && 65 || 30) }}");
 });
 
+test('fixer scripts are checked out inside the workspace before and after target cleanup', () => {
+  const bootstrap = job.steps.find((step) => step.id === 'scripts');
+  const targetCheckout = job.steps.find((step) => step.uses?.startsWith('actions/checkout@') && step.with?.repository === '${{ steps.target.outputs.repository }}');
+  const scriptsAfterTarget = job.steps.find((step) => step.id === 'scripts-after-target');
+  const precheck = job.steps.find((step) => step.id === 'precheck');
+
+  expect(bootstrap.with).toMatchObject({
+    repository: 'JacobPEvans/.github-ai',
+    ref: "${{ fromJSON(toJSON(job))['workflow_sha'] }}",
+    'sparse-checkout': '.github/scripts/openhands-pr-fix',
+    'sparse-checkout-cone-mode': false,
+    path: '.ai-workflows',
+    'persist-credentials': false,
+  });
+  expect(job.steps.indexOf(bootstrap)).toBeLessThan(job.steps.indexOf(targetCheckout));
+  expect(targetCheckout.with.clean ?? true).toBe(true);
+
+  expect(scriptsAfterTarget.uses).toBe(bootstrap.uses);
+  expect(scriptsAfterTarget.with).toMatchObject({
+    repository: 'JacobPEvans/.github-ai',
+    ref: "${{ fromJSON(toJSON(job))['workflow_sha'] }}",
+    path: '.ai-workflows',
+    'persist-credentials': false,
+    token: '${{ github.token }}',
+  });
+  expect(scriptsAfterTarget.with['sparse-checkout']).toContain('.github/scripts');
+  expect(job.steps.indexOf(targetCheckout)).toBeLessThan(job.steps.indexOf(scriptsAfterTarget));
+  expect(job.steps.indexOf(scriptsAfterTarget)).toBeLessThan(job.steps.indexOf(precheck));
+
+  const scriptSteps = job.steps.filter((step) => step.run?.includes('/openhands-pr-fix/'));
+  expect(scriptSteps.length).toBeGreaterThan(0);
+  for (const step of scriptSteps) {
+    const checkout = ['target', 'oidc-role'].includes(step.id) ? bootstrap : scriptsAfterTarget;
+    expect(step.run.startsWith('bash ".ai-workflows/.github/scripts/openhands-pr-fix/')).toBe(true);
+    expect(job.steps.indexOf(checkout)).toBeLessThan(job.steps.indexOf(step));
+  }
+});
+
 test('the calling-repository token is scoped before credential-dependent run steps', () => {
   const token = job.steps.find((step) => step.id === 'app-token');
   const finalToken = job.steps.find((step) => step.id === 'app-token-final');

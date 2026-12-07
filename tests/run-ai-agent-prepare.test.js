@@ -194,6 +194,17 @@ describe('agent job token scope', () => {
           expect(job.steps[2].if).toBe("env.APP_KEY_CONFIGURED == 'true'");
           expect(job.steps[3].if).toBe("env.APP_KEY_CONFIGURED != 'true'");
           expect(job.steps[4].if).toBe("env.APP_KEY_CONFIGURED != 'true'");
+          const bootstrap = job.steps.find((step) => step.id === 'scripts');
+          const targetCheckoutIndex = job.steps.findIndex((step) => step.uses?.startsWith('actions/checkout@') && step.with?.repository === '${{ steps.target.outputs.repository }}');
+          const scriptsAfterTarget = job.steps.find((step) => step.id === 'scripts-after-target');
+          const targetScriptIndex = job.steps.findIndex((step) => step.id === 'target');
+          const precheckIndex = job.steps.findIndex((step) => step.id === 'precheck');
+          expect(bootstrap.with.path).toBe('.ai-workflows');
+          expect(job.steps.indexOf(bootstrap)).toBeLessThan(targetScriptIndex);
+          expect(job.steps.indexOf(bootstrap)).toBeLessThan(targetCheckoutIndex);
+          expect(scriptsAfterTarget.with.path).toBe('.ai-workflows');
+          expect(targetCheckoutIndex).toBeLessThan(job.steps.indexOf(scriptsAfterTarget));
+          expect(job.steps.indexOf(scriptsAfterTarget)).toBeLessThan(precheckIndex);
           const { env: _env, steps, ...jobWithoutEnv } = job;
           const mintSteps = ['app-token', 'oidc-role', 'oidc-token', 'app-token-final', 'oidc-token-final'];
           checkedJob = { ...jobWithoutEnv, steps: steps.filter((step) => !mintSteps.includes(step.id)) };

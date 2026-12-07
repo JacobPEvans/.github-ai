@@ -36,3 +36,23 @@ for (const f of files) {
     }
   });
 }
+
+test('all actions/checkout paths stay inside the workspace', () => {
+  const outsidePaths = [];
+
+  for (const f of files) {
+    const doc = Bun.YAML.parse(readFileSync(join(dir, f), 'utf8'));
+    for (const [jobName, job] of Object.entries(doc.jobs ?? {})) {
+      for (const step of job.steps ?? []) {
+        if (!step.uses?.startsWith('actions/checkout@')) continue;
+        const path = step.with?.path;
+        if (typeof path !== 'string') continue;
+        if (/^(?:\/|\$\{\{\s*runner\.temp|\$RUNNER_TEMP|~)/.test(path) || path.includes('..')) {
+          outsidePaths.push(`${f}:${jobName}:${path}`);
+        }
+      }
+    }
+  }
+
+  expect(outsidePaths).toEqual([]);
+});

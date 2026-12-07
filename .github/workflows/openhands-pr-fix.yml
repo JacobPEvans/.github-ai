@@ -34,12 +34,12 @@ jobs:
           ref: ${{ fromJSON(toJSON(job))['workflow_sha'] }}
           sparse-checkout: .github/scripts/openhands-pr-fix
           sparse-checkout-cone-mode: false
-          path: ${{ runner.temp }}/ai-scripts
+          path: .ai-workflows
           persist-credentials: false
       - id: target
         env:
           TARGET: ${{ inputs.repository || github.repository }}
-        run: bash "$RUNNER_TEMP/ai-scripts/.github/scripts/openhands-pr-fix/resolve-target.sh"
+        run: bash ".ai-workflows/.github/scripts/openhands-pr-fix/resolve-target.sh"
       - id: app-token
         if: env.APP_KEY_CONFIGURED == 'true'
         uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3
@@ -54,7 +54,7 @@ jobs:
         env:
           OWNER: ${{ steps.target.outputs.owner }}
           ADDR: ${{ secrets.OPENBAO_ADDR }}
-        run: bash "$RUNNER_TEMP/ai-scripts/.github/scripts/openhands-pr-fix/resolve-oidc-role.sh"
+        run: bash ".ai-workflows/.github/scripts/openhands-pr-fix/resolve-oidc-role.sh"
       - name: Read the GitHub token from OpenBao
         id: oidc-token
         if: env.APP_KEY_CONFIGURED != 'true'
@@ -75,21 +75,8 @@ jobs:
           token: ${{ steps.oidc-token.outputs.GITHUB_TOKEN || steps.app-token.outputs.token }}
           fetch-depth: 0
           persist-credentials: true
-      - id: precheck
-        env:
-          GH_TOKEN: ${{ steps.oidc-token.outputs.GITHUB_TOKEN || steps.app-token.outputs.token }}
-          GH_REPO: ${{ steps.target.outputs.repository }}
-          MANUAL: ${{ inputs.manual }}
-          PR_NUMBER: ${{ inputs.pr }}
-          HEAD_BRANCH: ${{ inputs.head_branch }}
-        run: bash "$RUNNER_TEMP/ai-scripts/.github/scripts/openhands-pr-fix/precheck.sh"
-      - if: steps.precheck.outputs.run_agent == 'true'
-        env:
-          GH_TOKEN: ${{ steps.oidc-token.outputs.GITHUB_TOKEN || steps.app-token.outputs.token }}
-          GH_REPO: ${{ steps.target.outputs.repository }}
-          PR_NUMBER: ${{ steps.precheck.outputs.pr_number }}
-        run: gh pr edit "$PR_NUMBER" --remove-label 'openhands:fix,openhands:mergeable,openhands:blocked,openhands:close-recommended,needs-lead' || true
-      - if: steps.precheck.outputs.run_agent == 'true'
+      - id: scripts-after-target
+        name: Check out ai-workflows after the target repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           repository: JacobPEvans/.github-ai
@@ -101,6 +88,20 @@ jobs:
             .github/scripts
           path: .ai-workflows
           persist-credentials: false
+      - id: precheck
+        env:
+          GH_TOKEN: ${{ steps.oidc-token.outputs.GITHUB_TOKEN || steps.app-token.outputs.token }}
+          GH_REPO: ${{ steps.target.outputs.repository }}
+          MANUAL: ${{ inputs.manual }}
+          PR_NUMBER: ${{ inputs.pr }}
+          HEAD_BRANCH: ${{ inputs.head_branch }}
+        run: bash ".ai-workflows/.github/scripts/openhands-pr-fix/precheck.sh"
+      - if: steps.precheck.outputs.run_agent == 'true'
+        env:
+          GH_TOKEN: ${{ steps.oidc-token.outputs.GITHUB_TOKEN || steps.app-token.outputs.token }}
+          GH_REPO: ${{ steps.target.outputs.repository }}
+          PR_NUMBER: ${{ steps.precheck.outputs.pr_number }}
+        run: gh pr edit "$PR_NUMBER" --remove-label 'openhands:fix,openhands:mergeable,openhands:blocked,openhands:close-recommended,needs-lead' || true
       - if: steps.precheck.outputs.run_agent == 'true'
         uses: ./.ai-workflows/.github/actions/checkout-prompts
         with:
@@ -115,13 +116,13 @@ jobs:
           REPOSITORY: ${{ steps.target.outputs.repository }}
           TIME_LIMIT: ${{ inputs.time_limit_minutes > 0 && inputs.time_limit_minutes || (inputs.manual && 60 || 25) }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
-        run: bash "$RUNNER_TEMP/ai-scripts/.github/scripts/openhands-pr-fix/render-pr-prompt.sh"
+        run: bash ".ai-workflows/.github/scripts/openhands-pr-fix/render-pr-prompt.sh"
       - id: skill
         if: steps.precheck.outputs.run_agent == 'true'
         env:
           ITERATE_SKILL_URL: https://raw.githubusercontent.com/OpenHands/extensions/76c7aa6fdc45bbc6e8e4f93a38370886f44d690b/skills/iterate/SKILL.md # pinned third-party ref
           RENDERED_PROMPT: ${{ steps.prompt.outputs.content }}
-        run: bash "$RUNNER_TEMP/ai-scripts/.github/scripts/openhands-pr-fix/fetch-iterate-skill.sh"
+        run: bash ".ai-workflows/.github/scripts/openhands-pr-fix/fetch-iterate-skill.sh"
       - if: steps.precheck.outputs.run_agent == 'true'
         continue-on-error: true
         uses: ./.ai-workflows/.github/actions/run-ai-agent
@@ -163,4 +164,4 @@ jobs:
           PR_NUMBER: ${{ steps.precheck.outputs.pr_number }}
           RUN_STARTED_AT: ${{ steps.precheck.outputs.started_at }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
-        run: bash "$RUNNER_TEMP/ai-scripts/.github/scripts/openhands-pr-fix/report-outcome.sh"
+        run: bash ".ai-workflows/.github/scripts/openhands-pr-fix/report-outcome.sh"
