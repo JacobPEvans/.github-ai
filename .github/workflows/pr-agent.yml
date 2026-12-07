@@ -91,6 +91,21 @@ on:
         type: boolean
         required: false
         default: false
+      verdict:
+        description: >-
+          Compute PR-Agent's merge verdict, publish it as the `PR Agent - Review`
+          check, and fail this job unless the verdict is no_concerns_found or
+          needs_review. For pull requests written by local agents. Needs
+          GH_APP_CLAUDE_BOT_PRIVATE_KEY.
+        type: boolean
+        required: false
+        default: false
+      verdict_model:
+        description: >-
+          Router capability used in verdict mode; the local-only review role.
+        type: string
+        required: false
+        default: review-local
     secrets:
       LLM_ROUTER_BASE_URL:
         description: >-
@@ -169,12 +184,31 @@ jobs:
           path: .ai-workflows
           persist-credentials: false
 
+      # Verdict mode only. run.sh hands this token to PR-Agent as
+      # GITHUB__USER_TOKEN: PR-Agent posts its review to the pull request
+      # (pull-requests: write) and publishes the verdict check run (checks:
+      # write), and run.sh reads that check run back. The job fails when the
+      # mint fails.
+      - name: Mint the verdict token
+        id: verdict-token
+        if: inputs.verdict
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3
+        with:
+          client-id: ${{ vars.GH_APP_CLAUDE_BOT_ID }}
+          private-key: ${{ secrets.GH_APP_CLAUDE_BOT_PRIVATE_KEY }}
+          permission-checks: write
+          permission-pull-requests: write
+          permission-contents: read
+
       - name: Run PR-Agent
         env:
           BASE_URL: ${{ secrets.LLM_ROUTER_BASE_URL }}
-          API_KEY: ${{ !github.event.repository.private && secrets.LLM_ROUTER_OSS_API_KEY || secrets.LLM_ROUTER_API_KEY }}
-          JOB_TOKEN: ${{ github.token }}
-          MODEL: ${{ github.event.repository.private && inputs.model || inputs.oss_model }}
+          API_KEY: ${{ inputs.verdict && secrets.LLM_ROUTER_API_KEY || !github.event.repository.private && secrets.LLM_ROUTER_OSS_API_KEY || secrets.LLM_ROUTER_API_KEY }}
+          JOB_TOKEN: ${{ inputs.verdict && steps.verdict-token.outputs.token || github.token }}
+          MODEL: ${{ inputs.verdict && inputs.verdict_model || github.event.repository.private && inputs.model || inputs.oss_model }}
+          VERDICT: ${{ inputs.verdict }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          REPOSITORY: ${{ github.repository }}
           MAX_TOKENS: ${{ inputs.max_tokens }}
           JOB_TIMEOUT_MINUTES: ${{ github.event_name == 'pull_request' && 5 || inputs.timeout_minutes }}
           RUBRIC_FILE: ${{ github.workspace }}/.ai-workflows/pr-agent/rubric.toml
