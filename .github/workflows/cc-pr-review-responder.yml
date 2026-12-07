@@ -81,7 +81,7 @@ jobs:
       contents: read
       id-token: write
     with:
-      pr: ${{ github.event.pull_request.number || inputs.pr_number }}
+      pr: ${{ github.event.pull_request.number || fromJSON(inputs.pr_number || '0') }}
       manual: false
       runner_label: ${{ inputs.runner_label }}
       model: ${{ inputs.local_model || 'review-local' }}
