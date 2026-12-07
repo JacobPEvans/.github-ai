@@ -249,6 +249,31 @@ describe('sweep merge', () => {
     expect((await reconcileOne(stuckStatus)).merge.outcome).toBe('merged');
   });
 
+  it('ignores skipped gate runs when choosing the newest verdict gate', async () => {
+    const gateRun = (name, id, suite, conclusion) => ({
+      ...green(name), id, conclusion, check_suite: { id: suite },
+    });
+    const successThenSkipped = github(pr(), { checks: [
+      gateRun('AI Merge Gate', 1, 10, 'success'), gateRun('AI Merge Gate', 2, 20, 'skipped'),
+    ] });
+    expect((await reconcileOne(successThenSkipped)).merge.reason).toBe('');
+
+    const skippedOnly = github(pr(), { checks: [gateRun('AI Merge Gate', 2, 20, 'skipped')] });
+    expect((await reconcileOne(skippedOnly)).merge.reason).toBe('no-gate-success');
+
+    const failureThenSkipped = github(pr(), { checks: [
+      gateRun('AI Merge Gate', 1, 10, 'failure'), gateRun('AI Merge Gate', 2, 20, 'skipped'),
+    ] });
+    expect((await reconcileOne(failureThenSkipped)).merge.reason).toBe('check:AI Merge Gate');
+
+    const renovate = pr({ user: { login: 'renovate[bot]', type: 'Bot' }, head: { ref: 'renovate/foo', sha: 'head1', repo: { full_name: 'test-owner/test-repo' } } });
+    const repoGateSuccessThenSkipped = github(renovate, { checks: [
+      gateRun('AI Merge Gate', 1, 10, 'skipped'),
+      gateRun('Merge Gate', 2, 20, 'success'), gateRun('Merge Gate', 3, 30, 'skipped'),
+    ] });
+    expect((await reconcileOne(repoGateSuccessThenSkipped)).merge.reason).toBe('');
+  });
+
   it('lets a later run replace the runs of a cancelled workflow run, and nothing else', async () => {
     const run = (name, id, suite, conclusion = 'success') => ({ ...green(name), id, conclusion, check_suite: { id: suite } });
     const superseded = [run('scan', 1, 10, 'cancelled'), run('AI Merge Gate', 2, 10, 'failure')];
