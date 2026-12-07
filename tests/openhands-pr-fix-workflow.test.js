@@ -5,6 +5,13 @@ const workflow = Bun.YAML.parse(readFileSync('.github/workflows/openhands-pr-fix
 const trigger = workflow.on ?? workflow[true];
 const job = workflow.jobs['openhands-pr-fix'];
 const dispatchWorkflow = Bun.YAML.parse(readFileSync('.github/workflows/openhands-pr-fix-dispatch.yml', 'utf8'));
+const scriptDir = '.github/scripts/openhands-pr-fix';
+
+// A step whose run line calls one of this workflow's scripts is tested against that script's text.
+const stepText = (step) => {
+  const match = step.run?.match(/\.github\/scripts\/openhands-pr-fix\/([\w-]+\.sh)"?\s*$/);
+  return match ? readFileSync(`${scriptDir}/${match[1]}`, 'utf8') : (step.run ?? '');
+};
 
 test('reusable trigger and inputs are fixed', () => {
   expect(Object.keys(trigger)).toEqual(['workflow_call']);
@@ -20,17 +27,19 @@ test('reusable trigger and inputs are fixed', () => {
 });
 
 test('the target repository is resolved and validated before credentials', () => {
-  const target = job.steps[0];
+  const target = job.steps.find((step) => step.id === 'target');
   expect(target.id).toBe('target');
+  expect(job.steps.indexOf(target)).toBeLessThan(job.steps.findIndex((step) => step.id === 'app-token'));
   expect(target.env).toEqual({ TARGET: '${{ inputs.repository || github.repository }}' });
-  expect(target.run).toContain('if [[ ! "$TARGET" =~ ^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$ ]]; then');
-  expect(target.run).toContain('echo "::error::Invalid repository target; expected owner/name" >&2');
-  expect(target.run).toContain('owner="${TARGET%%/*}"');
-  expect(target.run).toContain('name="${TARGET#*/}"');
-  expect(target.run).toContain("printf 'repository=%s\\n' \"$TARGET\"");
-  expect(target.run).toContain("printf 'owner=%s\\n' \"$owner\"");
-  expect(target.run).toContain("printf 'name=%s\\n' \"$name\"");
-  expect(target.run).not.toContain('${{');
+  const text = stepText(target);
+  expect(text).toContain('if [[ ! "$TARGET" =~ ^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$ ]]; then');
+  expect(text).toContain('echo "::error::Invalid repository target; expected owner/name" >&2');
+  expect(text).toContain('owner="${TARGET%%/*}"');
+  expect(text).toContain('name="${TARGET#*/}"');
+  expect(text).toContain("printf 'repository=%s\\n' \"$TARGET\"");
+  expect(text).toContain("printf 'owner=%s\\n' \"$owner\"");
+  expect(text).toContain("printf 'name=%s\\n' \"$name\"");
+  expect(text).not.toContain('${{');
 });
 
 test('the central dispatch workflow forwards one target to the reusable fixer', () => {
@@ -54,13 +63,14 @@ test('the pull request number is resolved once before checkout and reused by lat
   expect(workflow.concurrency.group).toBe('openhands-pr-fix-${{ inputs.repository || github.repository }}-${{ inputs.pr || inputs.head_branch }}');
   expect(precheck.env.PR_NUMBER).toBe('${{ inputs.pr }}');
   expect(precheck.env.HEAD_BRANCH).toBe('${{ inputs.head_branch }}');
-  expect(precheck.run.split('\n').slice(0, 2)).toEqual([
+  const text = stepText(precheck);
+  expect(text.split('\n').filter((line) => !line.startsWith('#')).slice(0, 2)).toEqual([
     'set -euo pipefail',
     'if [[ "$PR_NUMBER" == "0" || -z "$PR_NUMBER" ]]; then',
   ]);
-  expect(precheck.run).toContain('PR_NUMBER="$(gh pr view "$HEAD_BRANCH" --json number --jq .number)"');
-  expect(precheck.run).toContain('printf \'pr_number=%s\\n\' "$PR_NUMBER" >> "$GITHUB_OUTPUT"');
-  expect(precheck.run).toContain('::error::Provide either pr or head_branch');
+  expect(text).toContain('PR_NUMBER="$(gh pr view "$HEAD_BRANCH" --json number --jq .number)"');
+  expect(text).toContain('printf \'pr_number=%s\\n\' "$PR_NUMBER" >> "$GITHUB_OUTPUT"');
+  expect(text).toContain('::error::Provide either pr or head_branch');
   expect(job.steps.filter((step) => step.env?.PR_NUMBER).map((step) => step.env.PR_NUMBER)).toEqual([
     '${{ inputs.pr }}',
     '${{ steps.precheck.outputs.pr_number }}',
@@ -71,6 +81,44 @@ test('the pull request number is resolved once before checkout and reused by lat
 
 test('the organisation policy timeout expression is preserved', () => {
   expect(job['timeout-minutes']).toBe("${{ github.event_name == 'pull_request' && 5 || ((inputs.manual || inputs.time_limit_minutes > 25) && 65 || 30) }}");
+});
+
+test('fixer scripts are checked out inside the workspace before and after target cleanup', () => {
+  const bootstrap = job.steps.find((step) => step.id === 'scripts');
+  const targetCheckout = job.steps.find((step) => step.uses?.startsWith('actions/checkout@') && step.with?.repository === '${{ steps.target.outputs.repository }}');
+  const scriptsAfterTarget = job.steps.find((step) => step.id === 'scripts-after-target');
+  const precheck = job.steps.find((step) => step.id === 'precheck');
+
+  expect(bootstrap.with).toMatchObject({
+    repository: 'JacobPEvans/.github-ai',
+    ref: "${{ fromJSON(toJSON(job))['workflow_sha'] }}",
+    'sparse-checkout': '.github/scripts/openhands-pr-fix',
+    'sparse-checkout-cone-mode': false,
+    path: '.ai-workflows',
+    'persist-credentials': false,
+  });
+  expect(job.steps.indexOf(bootstrap)).toBeLessThan(job.steps.indexOf(targetCheckout));
+  expect(targetCheckout.with.clean ?? true).toBe(true);
+
+  expect(scriptsAfterTarget.uses).toBe(bootstrap.uses);
+  expect(scriptsAfterTarget.with).toMatchObject({
+    repository: 'JacobPEvans/.github-ai',
+    ref: "${{ fromJSON(toJSON(job))['workflow_sha'] }}",
+    path: '.ai-workflows',
+    'persist-credentials': false,
+    token: '${{ github.token }}',
+  });
+  expect(scriptsAfterTarget.with['sparse-checkout']).toContain('.github/scripts');
+  expect(job.steps.indexOf(targetCheckout)).toBeLessThan(job.steps.indexOf(scriptsAfterTarget));
+  expect(job.steps.indexOf(scriptsAfterTarget)).toBeLessThan(job.steps.indexOf(precheck));
+
+  const scriptSteps = job.steps.filter((step) => step.run?.includes('/openhands-pr-fix/'));
+  expect(scriptSteps.length).toBeGreaterThan(0);
+  for (const step of scriptSteps) {
+    const checkout = ['target', 'oidc-role'].includes(step.id) ? bootstrap : scriptsAfterTarget;
+    expect(step.run.startsWith('bash ".ai-workflows/.github/scripts/openhands-pr-fix/')).toBe(true);
+    expect(job.steps.indexOf(checkout)).toBeLessThan(job.steps.indexOf(step));
+  }
 });
 
 test('the calling-repository token is scoped before credential-dependent run steps', () => {
@@ -101,9 +149,10 @@ test('uses the App token or the OpenBao OIDC token for the PR fixer', () => {
     OWNER: '${{ steps.target.outputs.owner }}',
     ADDR: '${{ secrets.OPENBAO_ADDR }}',
   });
-  expect(oidcRole.run).toContain('addr="${ADDR:-${OPENBAO_ADDR:-}}"');
-  expect(oidcRole.run).toContain('echo "addr=$addr" >> "$GITHUB_OUTPUT"');
-  expect(oidcRole.run).toContain('echo "role=openhands-write-${OWNER,,}" >> "$GITHUB_OUTPUT"');
+  const oidcText = stepText(oidcRole);
+  expect(oidcText).toContain('addr="${ADDR:-${OPENBAO_ADDR:-}}"');
+  expect(oidcText).toContain('echo "addr=$addr" >> "$GITHUB_OUTPUT"');
+  expect(oidcText).toContain('echo "role=openhands-write-${OWNER,,}" >> "$GITHUB_OUTPUT"');
 
   expect(oidcToken.uses).toBe('hashicorp/vault-action@892a26828f195e65540a40b4768ae4571f51ebfc');
   expect(oidcToken.with).toMatchObject({
@@ -158,34 +207,37 @@ test('the outcome step receives a freshly minted token after the agent', () => {
 });
 
 test('target outputs are used for repository operations and GH_REPO', () => {
-  const firstCheckout = job.steps.find((step) => step.uses?.startsWith('actions/checkout@'));
-  expect(firstCheckout.with.repository).toBe('${{ steps.target.outputs.repository }}');
+  const targetCheckout = job.steps.find((step) => step.uses?.startsWith('actions/checkout@') && step.with?.repository === '${{ steps.target.outputs.repository }}');
+  expect(targetCheckout.with.repository).toBe('${{ steps.target.outputs.repository }}');
 
   const vaultSteps = job.steps.filter((step) => step.uses === 'hashicorp/vault-action@892a26828f195e65540a40b4768ae4571f51ebfc');
   expect(vaultSteps).toHaveLength(2);
   expect(vaultSteps.every((step) => step.with.jwtGithubAudience === 'https://github.com/${{ github.repository_owner }}')).toBe(true);
   expect(job.steps.find((step) => step.id === 'prompt').env.REPOSITORY).toBe('${{ steps.target.outputs.repository }}');
 
-  const ghSteps = job.steps.filter((step) => typeof step.run === 'string' && /\bgh\b/.test(step.run));
+  const ghSteps = job.steps.filter((step) => typeof step.run === 'string' && /\bgh\b/.test(stepText(step)));
   expect(ghSteps.length).toBeGreaterThan(0);
   expect(ghSteps.every((step) => step.env.GH_REPO === '${{ steps.target.outputs.repository }}')).toBe(true);
 });
 
 test('the outcome step applies the two outcome labels', () => {
-  const finalStep = job.steps.at(-1);
-  expect(finalStep.run).toContain('--add-label openhands:mergeable');
-  expect(finalStep.run).toContain('--add-label openhands:blocked,needs-lead');
+  const finalText = stepText(job.steps.at(-1));
+  expect(finalText).toContain('--add-label openhands:mergeable');
+  expect(finalText).toContain('--add-label openhands:blocked,needs:lead');
+  expect(finalText).toContain('elif [[ "$outcome" == blocked ]]');
 });
 
 test('the workflow jq expressions evaluate precheck and final outcomes', () => {
-  const source = readFileSync('.github/workflows/openhands-pr-fix.yml', 'utf8');
   const extract = (jsonFields) => {
     const match = source.match(new RegExp(`--json ${jsonFields} --jq '([^']+)'`));
     expect(match).not.toBeNull();
     return match[1];
   };
+  const source = [`${scriptDir}/precheck.sh`, `${scriptDir}/report-outcome.sh`]
+    .map((path) => readFileSync(path, 'utf8'))
+    .join('\n');
   const precheck = extract('state,isCrossRepository,mergeable,mergeStateStatus,statusCheckRollup,labels');
-  const final = extract('mergeable,statusCheckRollup');
+  const final = extract('state,mergeable,statusCheckRollup');
   const evaluate = (expression, input, manual) => {
     let result;
     try {
@@ -224,9 +276,11 @@ test('the workflow jq expressions evaluate precheck and final outcomes', () => {
   expect(evaluate(precheck, clean, false)).toBe('false');
   expect(evaluate(precheck, { ...clean, statusCheckRollup: [{ conclusion: 'failure' }] }, false)).toBe('true');
   expect(evaluate(final, {
+    state: 'OPEN',
     mergeable: 'MERGEABLE',
     statusCheckRollup: [{ conclusion: 'SUCCESS' }, { conclusion: null, state: 'PENDING' }],
   }, false)).toBe('mergeable');
-  expect(evaluate(final, { mergeable: 'MERGEABLE', statusCheckRollup: [{ conclusion: 'FAILURE' }] }, false)).toBe('blocked');
-  expect(evaluate(final, { mergeable: 'CONFLICTING', statusCheckRollup: [] }, false)).toBe('blocked');
+  expect(evaluate(final, { state: 'OPEN', mergeable: 'MERGEABLE', statusCheckRollup: [{ conclusion: 'FAILURE' }] }, false)).toBe('blocked');
+  expect(evaluate(final, { state: 'OPEN', mergeable: 'CONFLICTING', statusCheckRollup: [] }, false)).toBe('blocked');
+  expect(evaluate(final, { state: 'MERGED', mergeable: 'UNKNOWN', statusCheckRollup: [] }, false)).toBe('merged');
 });

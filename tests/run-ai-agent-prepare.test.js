@@ -190,10 +190,21 @@ describe('agent job token scope', () => {
         if (file === 'openhands-pr-fix.yml' && name === 'openhands-pr-fix') {
           expect(Object.keys(job.env || {})).toEqual(['APP_KEY_CONFIGURED']);
           expect(job.env.APP_KEY_CONFIGURED).toBe("${{ secrets.GH_APP_CLAUDE_BOT_PRIVATE_KEY != '' }}");
-          expect(job.steps.slice(0, 4).map((step) => step.id)).toEqual(['target', 'app-token', 'oidc-role', 'oidc-token']);
-          expect(job.steps[1].if).toBe("env.APP_KEY_CONFIGURED == 'true'");
-          expect(job.steps[2].if).toBe("env.APP_KEY_CONFIGURED != 'true'");
+          expect(job.steps.slice(0, 5).map((step) => step.id)).toEqual(['scripts', 'target', 'app-token', 'oidc-role', 'oidc-token']);
+          expect(job.steps[2].if).toBe("env.APP_KEY_CONFIGURED == 'true'");
           expect(job.steps[3].if).toBe("env.APP_KEY_CONFIGURED != 'true'");
+          expect(job.steps[4].if).toBe("env.APP_KEY_CONFIGURED != 'true'");
+          const bootstrap = job.steps.find((step) => step.id === 'scripts');
+          const targetCheckoutIndex = job.steps.findIndex((step) => step.uses?.startsWith('actions/checkout@') && step.with?.repository === '${{ steps.target.outputs.repository }}');
+          const scriptsAfterTarget = job.steps.find((step) => step.id === 'scripts-after-target');
+          const targetScriptIndex = job.steps.findIndex((step) => step.id === 'target');
+          const precheckIndex = job.steps.findIndex((step) => step.id === 'precheck');
+          expect(bootstrap.with.path).toBe('.ai-workflows');
+          expect(job.steps.indexOf(bootstrap)).toBeLessThan(targetScriptIndex);
+          expect(job.steps.indexOf(bootstrap)).toBeLessThan(targetCheckoutIndex);
+          expect(scriptsAfterTarget.with.path).toBe('.ai-workflows');
+          expect(targetCheckoutIndex).toBeLessThan(job.steps.indexOf(scriptsAfterTarget));
+          expect(job.steps.indexOf(scriptsAfterTarget)).toBeLessThan(precheckIndex);
           const { env: _env, steps, ...jobWithoutEnv } = job;
           const mintSteps = ['app-token', 'oidc-role', 'oidc-token', 'app-token-final', 'oidc-token-final'];
           checkedJob = { ...jobWithoutEnv, steps: steps.filter((step) => !mintSteps.includes(step.id)) };
