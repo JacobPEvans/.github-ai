@@ -8,12 +8,33 @@ const job = workflow.jobs['openhands-pr-fix'];
 test('reusable trigger and inputs are fixed', () => {
   expect(Object.keys(trigger)).toEqual(['workflow_call']);
   const inputs = trigger.workflow_call.inputs;
-  expect(Object.keys(inputs)).toEqual(['pr', 'manual', 'time_limit_minutes', 'runner_label', 'model']);
-  expect(inputs.pr).toMatchObject({ type: 'number', required: true });
+  expect(Object.keys(inputs)).toEqual(['pr', 'head_branch', 'manual', 'time_limit_minutes', 'runner_label', 'model']);
+  expect(inputs.pr).toMatchObject({ type: 'number', required: false, default: 0 });
+  expect(inputs.head_branch).toMatchObject({ type: 'string', required: false, default: '' });
   expect(inputs.manual).toMatchObject({ type: 'boolean', default: false });
   expect(inputs.time_limit_minutes).toMatchObject({ type: 'number', default: 0 });
   expect(inputs.runner_label).toMatchObject({ type: 'string', default: 'review' });
   expect(inputs.model).toMatchObject({ type: 'string', default: 'review-local' });
+});
+
+test('the pull request number is resolved once before checkout and reused by later steps', () => {
+  const precheck = job.steps.find((step) => step.id === 'precheck');
+  expect(workflow.concurrency.group).toBe('openhands-pr-fix-${{ github.repository }}-${{ inputs.pr || inputs.head_branch }}');
+  expect(precheck.env.PR_NUMBER).toBe('${{ inputs.pr }}');
+  expect(precheck.env.HEAD_BRANCH).toBe('${{ inputs.head_branch }}');
+  expect(precheck.run.split('\n').slice(0, 2)).toEqual([
+    'set -euo pipefail',
+    'if [[ "$PR_NUMBER" == "0" || -z "$PR_NUMBER" ]]; then',
+  ]);
+  expect(precheck.run).toContain('PR_NUMBER="$(gh pr view "$HEAD_BRANCH" --json number --jq .number)"');
+  expect(precheck.run).toContain('printf \'pr_number=%s\\n\' "$PR_NUMBER" >> "$GITHUB_OUTPUT"');
+  expect(precheck.run).toContain('::error::Provide either pr or head_branch');
+  expect(job.steps.filter((step) => step.env?.PR_NUMBER).map((step) => step.env.PR_NUMBER)).toEqual([
+    '${{ inputs.pr }}',
+    '${{ steps.precheck.outputs.pr_number }}',
+    '${{ steps.precheck.outputs.pr_number }}',
+    '${{ steps.precheck.outputs.pr_number }}',
+  ]);
 });
 
 test('the organisation policy timeout expression is preserved', () => {

@@ -54,12 +54,14 @@ const OIDC_WORKFLOW_PERMISSIONS = {
 const FORWARDERS = {
   'cc-ci-fix.yml': {
     job: 'fix',
-    pr: '${{ github.event.workflow_run.pull_requests[0].number }}',
+    pr: '${{ github.event.workflow_run.pull_requests[0].number || 0 }}',
+    head_branch: '${{ inputs.failure_head_branch }}',
     model: "${{ inputs.local_model || 'review-local' }}",
   },
   'cc-ci-fix-oidc.yml': {
     job: 'fix',
-    pr: '${{ github.event.workflow_run.pull_requests[0].number }}',
+    pr: '${{ github.event.workflow_run.pull_requests[0].number || 0 }}',
+    head_branch: '${{ inputs.failure_head_branch }}',
     model: "${{ inputs.local_model || 'review-local' }}",
   },
   'cc-conflict-fix.yml': {
@@ -100,6 +102,7 @@ for (const [name, expected] of Object.entries(FORWARDERS)) {
     expect(job.permissions).toEqual({ contents: 'read', 'id-token': 'write' });
     expect(job.with).toEqual({
       pr: expected.pr,
+      ...(expected.head_branch ? { head_branch: expected.head_branch } : {}),
       manual: false,
       runner_label: '${{ inputs.runner_label }}',
       model: expected.model,

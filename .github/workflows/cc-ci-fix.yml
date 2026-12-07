@@ -98,11 +98,20 @@ jobs:
   fix:
     if: >-
       !inputs.dry_run &&
-      github.event_name == 'workflow_run' &&
-      github.event.workflow_run.event == 'pull_request' &&
-      github.event.workflow_run.pull_requests[0].number != '' &&
-      (inputs.failure_conclusion || github.event.workflow_run.conclusion) == 'failure' &&
-      (github.event.workflow_run.head_repository.full_name || inputs.failure_head_repository) == github.repository &&
+      (
+        (
+          github.event_name == 'workflow_run' &&
+          github.event.workflow_run.event == 'pull_request' &&
+          github.event.workflow_run.pull_requests[0].number != '' &&
+          (inputs.failure_conclusion || github.event.workflow_run.conclusion) == 'failure' &&
+          (github.event.workflow_run.head_repository.full_name || inputs.failure_head_repository) == github.repository
+        ) ||
+        (
+          github.event_name == 'workflow_dispatch' &&
+          inputs.failure_head_branch != '' &&
+          (inputs.failure_conclusion == '' || inputs.failure_conclusion == 'failure')
+        )
+      ) &&
       ((inputs.failure_actor || github.event.workflow_run.actor.login || github.actor) != 'renovate[bot]' ||
        inputs.local_only || (inputs.agent || vars.GH_ACTION_AI_AGENT) == 'openhands') &&
       (inputs.failure_actor || github.event.workflow_run.actor.login || github.actor) != 'dependabot[bot]' &&
@@ -112,7 +121,8 @@ jobs:
       contents: read
       id-token: write
     with:
-      pr: ${{ github.event.workflow_run.pull_requests[0].number }}
+      pr: ${{ github.event.workflow_run.pull_requests[0].number || 0 }}
+      head_branch: ${{ inputs.failure_head_branch }}
       manual: false
       runner_label: ${{ inputs.runner_label }}
       model: ${{ inputs.local_model || 'review-local' }}
