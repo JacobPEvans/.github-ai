@@ -71,7 +71,7 @@ const FORWARDERS = {
   },
   'cc-pr-review-responder.yml': {
     job: 'respond',
-    pr: '${{ github.event.pull_request.number || inputs.pr_number }}',
+    pr: "${{ github.event.pull_request.number || fromJSON(inputs.pr_number || '0') }}",
     model: "${{ inputs.local_model || 'review-local' }}",
   },
 };

@@ -31,9 +31,11 @@ test('cc-ci-fix forwards the workflow-run PR to OpenHands with the required iden
   expect(job.uses).toBe('./.github/workflows/openhands-pr-fix.yml');
   expect(job.permissions).toEqual({ contents: 'read', 'id-token': 'write' });
   expect(job.with).toEqual({
-    pr: '${{ github.event.workflow_run.pull_requests[0].number }}',
+    pr: '${{ github.event.workflow_run.pull_requests[0].number || 0 }}',
+    head_branch: '${{ inputs.failure_head_branch }}',
     manual: false,
     runner_label: '${{ inputs.runner_label }}',
+    model: "${{ inputs.local_model || 'review-local' }}",
   });
   expect(jobs['ci-fix'].permissions ?? suite.permissions).toHaveProperty('id-token', 'write');
 });
