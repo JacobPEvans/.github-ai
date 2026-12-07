@@ -111,7 +111,7 @@ test('uses the App token or the OpenBao OIDC token for the PR fixer', () => {
     method: 'jwt',
     path: 'github-actions',
     role: '${{ steps.oidc-role.outputs.role }}',
-    jwtGithubAudience: 'https://github.com/${{ steps.target.outputs.owner }}',
+    jwtGithubAudience: 'https://github.com/${{ github.repository_owner }}',
     exportEnv: false,
     exportToken: false,
   });
@@ -163,7 +163,7 @@ test('target outputs are used for repository operations and GH_REPO', () => {
 
   const vaultSteps = job.steps.filter((step) => step.uses === 'hashicorp/vault-action@892a26828f195e65540a40b4768ae4571f51ebfc');
   expect(vaultSteps).toHaveLength(2);
-  expect(vaultSteps.every((step) => step.with.jwtGithubAudience === 'https://github.com/${{ steps.target.outputs.owner }}')).toBe(true);
+  expect(vaultSteps.every((step) => step.with.jwtGithubAudience === 'https://github.com/${{ github.repository_owner }}')).toBe(true);
   expect(job.steps.find((step) => step.id === 'prompt').env.REPOSITORY).toBe('${{ steps.target.outputs.repository }}');
 
   const ghSteps = job.steps.filter((step) => typeof step.run === 'string' && /\bgh\b/.test(step.run));
