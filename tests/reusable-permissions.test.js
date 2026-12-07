@@ -55,18 +55,22 @@ const FORWARDERS = {
   'cc-ci-fix.yml': {
     job: 'fix',
     pr: '${{ github.event.workflow_run.pull_requests[0].number }}',
+    model: "${{ inputs.local_model || 'review-local' }}",
   },
   'cc-ci-fix-oidc.yml': {
     job: 'fix',
     pr: '${{ github.event.workflow_run.pull_requests[0].number }}',
+    model: "${{ inputs.local_model || 'review-local' }}",
   },
   'cc-conflict-fix.yml': {
     job: 'fix',
     pr: '${{ fromJSON(inputs.conflict_pr) }}',
+    model: "${{ inputs.local_model || 'review-local' }}",
   },
   'cc-pr-review-responder.yml': {
     job: 'respond',
     pr: '${{ github.event.pull_request.number || inputs.pr_number }}',
+    model: "${{ inputs.local_model || 'review-local' }}",
   },
 };
 
@@ -94,7 +98,12 @@ for (const [name, expected] of Object.entries(FORWARDERS)) {
     const job = workflow.jobs[expected.job];
     expect(job.uses).toBe('./.github/workflows/openhands-pr-fix.yml');
     expect(job.permissions).toEqual({ contents: 'read', 'id-token': 'write' });
-    expect(job.with).toEqual({ pr: expected.pr, manual: false, runner_label: '${{ inputs.runner_label }}' });
+    expect(job.with).toEqual({
+      pr: expected.pr,
+      manual: false,
+      runner_label: '${{ inputs.runner_label }}',
+      model: expected.model,
+    });
   });
 }
 

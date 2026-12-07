@@ -70,6 +70,7 @@ jobs:
       pr: ${{ fromJSON(inputs.conflict_pr) }}
       manual: false
       runner_label: ${{ inputs.runner_label }}
+      model: ${{ inputs.local_model || 'review-local' }}
     secrets:
       LLM_ROUTER_BASE_URL: ${{ secrets.LLM_ROUTER_BASE_URL }}
       LLM_ROUTER_API_KEY: ${{ secrets.LLM_ROUTER_API_KEY }}

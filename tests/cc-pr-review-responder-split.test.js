@@ -13,6 +13,7 @@ test('the compatibility entry forwards the PR to OpenHands', () => {
     pr: '${{ github.event.pull_request.number || inputs.pr_number }}',
     manual: false,
     runner_label: '${{ inputs.runner_label }}',
+    model: "${{ inputs.local_model || 'review-local' }}",
   });
   expect(job.permissions).toEqual({ contents: 'read', 'id-token': 'write' });
   expect(job.steps).toBeUndefined();

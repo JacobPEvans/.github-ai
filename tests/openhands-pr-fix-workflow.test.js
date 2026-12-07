@@ -13,7 +13,7 @@ test('reusable trigger and inputs are fixed', () => {
   expect(inputs.manual).toMatchObject({ type: 'boolean', default: false });
   expect(inputs.time_limit_minutes).toMatchObject({ type: 'number', default: 0 });
   expect(inputs.runner_label).toMatchObject({ type: 'string', default: 'review' });
-  expect(inputs.model).toMatchObject({ type: 'string', default: 'openhands-local-max' });
+  expect(inputs.model).toMatchObject({ type: 'string', default: 'review-local' });
 });
 
 test('the organisation policy timeout expression is preserved', () => {
