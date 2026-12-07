@@ -5,6 +5,13 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/),
 and this project adheres to [Semantic Versioning](https://semver.org/).
 
+## [2.107.0](https://github.com/JacobPEvans/.github-ai/compare/v2.106.0...v2.107.0) (2026-12-07)
+
+
+### Bug Fixes
+
+* **ai-merge-gate:** ignore label events that cannot change a verdict ([#427](https://github.com/JacobPEvans/.github-ai/issues/427)) ([3cba467](https://github.com/JacobPEvans/.github-ai/commit/3cba46792d9ccd7246ab378ecf6f81767bfeae35))
+
 ## [2.106.0](https://github.com/JacobPEvans/.github-ai/compare/v2.105.0...v2.106.0) (2026-12-06)
 
 
