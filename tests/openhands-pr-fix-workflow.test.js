@@ -175,6 +175,7 @@ test('the outcome step applies the two outcome labels', () => {
   const finalStep = job.steps.at(-1);
   expect(finalStep.run).toContain('--add-label openhands:mergeable');
   expect(finalStep.run).toContain('--add-label openhands:blocked,needs-lead');
+  expect(finalStep.run).toContain('elif [[ "$outcome" == blocked ]]');
 });
 
 test('the workflow jq expressions evaluate precheck and final outcomes', () => {
@@ -185,7 +186,7 @@ test('the workflow jq expressions evaluate precheck and final outcomes', () => {
     return match[1];
   };
   const precheck = extract('state,isCrossRepository,mergeable,mergeStateStatus,statusCheckRollup,labels');
-  const final = extract('mergeable,statusCheckRollup');
+  const final = extract('state,mergeable,statusCheckRollup');
   const evaluate = (expression, input, manual) => {
     let result;
     try {
@@ -224,9 +225,11 @@ test('the workflow jq expressions evaluate precheck and final outcomes', () => {
   expect(evaluate(precheck, clean, false)).toBe('false');
   expect(evaluate(precheck, { ...clean, statusCheckRollup: [{ conclusion: 'failure' }] }, false)).toBe('true');
   expect(evaluate(final, {
+    state: 'OPEN',
     mergeable: 'MERGEABLE',
     statusCheckRollup: [{ conclusion: 'SUCCESS' }, { conclusion: null, state: 'PENDING' }],
   }, false)).toBe('mergeable');
-  expect(evaluate(final, { mergeable: 'MERGEABLE', statusCheckRollup: [{ conclusion: 'FAILURE' }] }, false)).toBe('blocked');
-  expect(evaluate(final, { mergeable: 'CONFLICTING', statusCheckRollup: [] }, false)).toBe('blocked');
+  expect(evaluate(final, { state: 'OPEN', mergeable: 'MERGEABLE', statusCheckRollup: [{ conclusion: 'FAILURE' }] }, false)).toBe('blocked');
+  expect(evaluate(final, { state: 'OPEN', mergeable: 'CONFLICTING', statusCheckRollup: [] }, false)).toBe('blocked');
+  expect(evaluate(final, { state: 'MERGED', mergeable: 'UNKNOWN', statusCheckRollup: [] }, false)).toBe('merged');
 });
