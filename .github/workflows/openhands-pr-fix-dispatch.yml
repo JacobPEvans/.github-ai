@@ -1,0 +1,38 @@
+name: OpenHands PR Fix (any repository)
+# One entry for every repository: start it with the target repository and pull request number.
+on:
+  workflow_dispatch:
+    inputs:
+      repository:
+        description: Target repository as owner/name
+        type: string
+        required: true
+      pr:
+        description: Pull request number to fix
+        type: number
+        required: true
+      time_limit_minutes:
+        description: Agent time limit in minutes (0 uses the default)
+        type: number
+        default: 0
+      model:
+        description: Router role the agent uses
+        type: string
+        default: review-local
+permissions: {}
+jobs:
+  fix:
+    uses: ./.github/workflows/openhands-pr-fix.yml
+    permissions:
+      contents: read
+      id-token: write
+    with:
+      repository: ${{ inputs.repository }}
+      pr: ${{ fromJSON(inputs.pr) }}
+      manual: true
+      time_limit_minutes: ${{ fromJSON(inputs.time_limit_minutes || '0') }}
+      model: ${{ inputs.model || 'review-local' }}
+    secrets:
+      LLM_ROUTER_BASE_URL: ${{ secrets.LLM_ROUTER_BASE_URL }}
+      LLM_ROUTER_API_KEY: ${{ secrets.LLM_ROUTER_API_KEY }}
+      OPENBAO_ADDR: ${{ secrets.OPENBAO_ADDR }}

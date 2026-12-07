@@ -65,14 +65,11 @@ test('local-only validation reports one message for limit 99999999999999999999',
   expect(run.stderr.split('daily_run_limit must be').length - 1).toBe(1);
 });
 
-test('both existing flows use the shared setup only in local-only mode', () => {
-  for (const name of ['cc-ci-fix', 'cc-pr-review-responder']) {
+test('compatibility forwarders leave local-only setup to OpenHands', () => {
+  for (const name of ['cc-ci-fix', 'cc-ci-fix-oidc', 'cc-conflict-fix', 'cc-pr-review-responder']) {
     const workflow = Bun.YAML.parse(readFileSync(`.github/workflows/${name}.yml`, 'utf8'));
-    const steps = Object.values(workflow.jobs).flatMap((job) => job.steps || []);
-    const setup = steps.find((step) => step.id === 'router-key');
-    expect(setup.uses).toEndWith('/local-model-setup');
-    expect(setup.if).toBe('inputs.local_only');
-    expect(steps.some((step) => step.with?.['sparse-checkout']?.includes('.github/actions/local-model-setup'))).toBe(true);
+    expect(JSON.stringify(workflow)).not.toContain('.github/actions/local-model-setup');
+    expect(Object.values(workflow.jobs).every((job) => job.uses === './.github/workflows/openhands-pr-fix.yml')).toBe(true);
   }
   const key = action.runs.steps[1];
   expect(key.with.exportEnv).toBe(false);

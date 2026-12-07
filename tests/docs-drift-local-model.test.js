@@ -6,7 +6,6 @@ const { join } = require('path');
 const load = (file) => Bun.YAML.parse(readFileSync(file, 'utf8'));
 const action = load('.github/actions/select-router-model/action.yml');
 const drift = load('.github/workflows/docs-drift.yml');
-const responder = load('.github/workflows/cc-pr-review-responder.yml');
 const selector = (job) => job.steps.find((step) => step.id === 'router-model');
 
 test('shared model selection prefers the local role and preserves the default', () => {
@@ -34,16 +33,12 @@ test('shared model selection prefers the local role and preserves the default', 
   }
 });
 
-test('both workflows load the shared selector from the pinned tooling checkout', () => {
-  for (const job of [drift.jobs.drift, responder.jobs.respond]) {
-    expect(selector(job).uses).toBe('./.ai-workflows/.github/actions/select-router-model');
-    const checkout = job.steps.find((step) => step.with?.repository === 'JacobPEvans/.github-ai');
-    expect(checkout.with['sparse-checkout']).toContain('.github/actions/select-router-model');
-    expect(checkout.with.ref).toBe('${{ job.workflow_sha }}');
-  }
-  expect(selector(responder.jobs.respond).with.local_model).toBe("${{ inputs.local_only && inputs.local_model || '' }}");
-  const agent = responder.jobs.respond.steps.find((step) => step.id === 'agent');
-  expect(agent.with.claude_model).toBe('${{ steps.router-model.outputs.model }}');
+test('docs drift loads the shared selector from the pinned tooling checkout', () => {
+  const job = drift.jobs.drift;
+  expect(selector(job).uses).toBe('./.ai-workflows/.github/actions/select-router-model');
+  const checkout = job.steps.find((step) => step.with?.repository === 'JacobPEvans/.github-ai');
+  expect(checkout.with['sparse-checkout']).toContain('.github/actions/select-router-model');
+  expect(checkout.with.ref).toBe('${{ job.workflow_sha }}');
 });
 
 test('docs drift preserves defaults and uses the selected model for inference and reporting', () => {

@@ -87,6 +87,8 @@ on:
         required: true
       LLM_ROUTER_API_KEY:
         required: true
+      OPENBAO_ADDR:
+        required: false
       GH_APP_CLAUDE_BOT_PRIVATE_KEY:
         required: false
   workflow_dispatch:
@@ -101,6 +103,12 @@ permissions:
 
 jobs:
   ci-fix:
+    permissions:
+      actions: read
+      contents: write
+      id-token: write
+      issues: write
+      pull-requests: write
     if: >-
       (inputs.failure_conclusion || github.event.workflow_run.conclusion) == 'failure' &&
       (inputs.failure_head_branch || github.event.workflow_run.head_branch) != 'main' &&

@@ -38,15 +38,46 @@ test('finds the reusable workflows whose daily-limit check needs actions: read',
 // OpenBao roles bind verdict.yml and policy-gate.yml. The OIDC gate entry grants
 // id-token only to the jobs that call policy-gate.yml.
 const OIDC_REUSABLES = {
+  'suite-ci.yml': ['ci-fix'],
   'verdict.yml': ['verdict'],
   '_ai-merge-gate-oidc.yml': ['leak', 'security', 'semantic', 'code'],
-  'cc-conflict-fix.yml': ['publish'],
-  'cc-ci-fix-oidc.yml': ['publish'],
+  'cc-ci-fix.yml': ['fix'],
+  'cc-ci-fix-oidc.yml': ['fix'],
+  'cc-conflict-fix.yml': ['fix'],
+  'cc-pr-review-responder.yml': ['respond'],
+  'openhands-pr-fix.yml': ['openhands-pr-fix'],
+};
+
+const OIDC_WORKFLOW_PERMISSIONS = {};
+
+const FORWARDERS = {
+  'cc-ci-fix.yml': {
+    job: 'fix',
+    pr: '${{ github.event.workflow_run.pull_requests[0].number || 0 }}',
+    head_branch: '${{ inputs.failure_head_branch }}',
+    model: "${{ inputs.local_model || 'review-local' }}",
+  },
+  'cc-ci-fix-oidc.yml': {
+    job: 'fix',
+    pr: '${{ github.event.workflow_run.pull_requests[0].number || 0 }}',
+    head_branch: '${{ inputs.failure_head_branch }}',
+    model: "${{ inputs.local_model || 'review-local' }}",
+  },
+  'cc-conflict-fix.yml': {
+    job: 'fix',
+    pr: '${{ fromJSON(inputs.conflict_pr) }}',
+    model: "${{ inputs.local_model || 'review-local' }}",
+  },
+  'cc-pr-review-responder.yml': {
+    job: 'respond',
+    pr: "${{ github.event.pull_request.number || fromJSON(inputs.pr_number || '0') }}",
+    model: "${{ inputs.local_model || 'review-local' }}",
+  },
 };
 
 for (const [name, workflow] of reusables) {
   test(`${name} requires id-token only in the jobs an OpenBao role binds`, () => {
-    expect(workflow.permissions?.['id-token']).toBeUndefined();
+    expect(workflow.permissions?.['id-token']).toBe(OIDC_WORKFLOW_PERMISSIONS[name]);
     for (const [job, definition] of Object.entries(workflow.jobs ?? {})) {
       const expected = (OIDC_REUSABLES[name] ?? []).includes(job) ? 'write' : undefined;
       expect(definition.permissions?.['id-token'], `job ${job}`).toBe(expected);
@@ -58,6 +89,23 @@ for (const [name, workflow] of reusables) {
       if (!callsActionsApi(definition)) continue;
       expect(effectivePermissions(workflow, definition)?.actions, `job ${job}`).toBe('read');
     }
+  });
+}
+
+for (const [name, expected] of Object.entries(FORWARDERS)) {
+  test(`${name} forwards the compatibility contract to OpenHands`, () => {
+    const workflow = reusables.find(([file]) => file === name)?.[1];
+    expect(workflow).toBeDefined();
+    const job = workflow.jobs[expected.job];
+    expect(job.uses).toBe('./.github/workflows/openhands-pr-fix.yml');
+    expect(job.permissions).toEqual({ contents: 'read', 'id-token': 'write' });
+    expect(job.with).toEqual({
+      pr: expected.pr,
+      ...(expected.head_branch ? { head_branch: expected.head_branch } : {}),
+      manual: false,
+      runner_label: '${{ inputs.runner_label }}',
+      model: expected.model,
+    });
   });
 }
 

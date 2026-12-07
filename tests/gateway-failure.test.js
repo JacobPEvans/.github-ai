@@ -411,7 +411,14 @@ describe('gateway wiring in the workflows', () => {
         expect(job.permissions?.checks).toBeUndefined();
       }
     }
-    expect(load('cc-ci-fix.yml').jobs.fix.permissions).toEqual({ contents: 'read', 'pull-requests': 'read' });
+    for (const [file, job] of [
+      ['cc-ci-fix.yml', 'fix'],
+      ['cc-ci-fix-oidc.yml', 'fix'],
+      ['cc-conflict-fix.yml', 'fix'],
+      ['cc-pr-review-responder.yml', 'respond'],
+    ]) {
+      expect(load(file).jobs[job].permissions).toEqual({ contents: 'read', 'id-token': 'write' });
+    }
   });
 
   it('every mint of the check-run token uses the pinned App-token action with checks: write', () => {
@@ -448,13 +455,21 @@ describe('gateway wiring in the workflows', () => {
   });
 
   it('no run-ai-agent caller in the touched set passes an App ID or key', () => {
-    for (const file of ['issue-backlog-sweep.yml', 'cc-ci-fix.yml', 'cc-release-notes.yml']) {
+    for (const file of ['issue-backlog-sweep.yml', 'cc-release-notes.yml']) {
       const workflow = load(file);
       const agent = Object.values(workflow.jobs)
         .flatMap((job) => job.steps ?? [])
         .find((s) => s.uses === './.ai-workflows/.github/actions/run-ai-agent');
       expect(agent.with.claude_bot_app_id).toBeUndefined();
       expect(agent.with.claude_bot_private_key).toBeUndefined();
+    }
+    for (const [file, job] of [
+      ['cc-ci-fix.yml', 'fix'],
+      ['cc-ci-fix-oidc.yml', 'fix'],
+      ['cc-conflict-fix.yml', 'fix'],
+      ['cc-pr-review-responder.yml', 'respond'],
+    ]) {
+      expect(load(file).jobs[job].steps).toBeUndefined();
     }
   });
 
