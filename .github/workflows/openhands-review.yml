@@ -48,7 +48,7 @@ on:
         type: string
         required: false
         # renovate: datasource=github-tags depName=OpenHands/extensions
-        default: bbc412d3bef7edcf0e26abd70292459d12a89299  # v0.44.0
+        default: 8a97e9b908611c9f79ff150ff5ff7a3951602908  # v0.45.0
     secrets:
       LLM_ROUTER_BASE_URL:
         description: The router's OpenAI-compatible base URL, ending in /v1.
@@ -135,7 +135,7 @@ jobs:
 
       # uv fetches Python and the SDK in parallel, which leaves the job's time to the review.
       - name: Set up uv
-        uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2 # v10.3.3
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
           # The SDK's pinned litellm range supports Python below 3.15 only.
           python-version: "3.14"
@@ -147,7 +147,7 @@ jobs:
           set -euo pipefail
           command -v gh >/dev/null || { echo "::error::The runner has no gh command, which the reviewer uses to post its review"; exit 1; }
           # lmnr comes from the SDK's own pinned range; a separate pin conflicts with it.
-          uv pip install --quiet "openhands-sdk==1.64.1" "openhands-tools==1.64.1"
+          uv pip install --quiet "openhands-sdk==1.67.0" "openhands-tools==1.67.0"
 
       - name: Run the OpenHands review
         working-directory: pr-repo
