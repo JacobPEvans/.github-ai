@@ -156,6 +156,9 @@
     "contents": "write",
     "pull-requests": "write"
   },
+  "test.yml": {
+    "contents": "read"
+  },
   "thread-triage.yml": {
     "contents": "read",
     "pull-requests": "write"

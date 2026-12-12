@@ -2,14 +2,20 @@ name: AI CI
 
 on:
   workflow_dispatch:
-  workflow_run:
-    workflows: ["Tests"]
-    types: [completed]
+    inputs:
+      failure_run_id:
+        description: ID of the failed run
+        required: false
+        type: string
+      failure_head_branch:
+        description: Head branch of the failed run
+        required: false
+        type: string
 
 permissions: {}
 
 concurrency:
-  group: ai-ci-${{ github.event.workflow_run.head_branch }}
+  group: ai-ci-${{ inputs.failure_head_branch }}
   cancel-in-progress: false  # Never cancel — queue instead to avoid wasting AI tokens
 
 jobs:
@@ -23,8 +29,11 @@ jobs:
     uses: JacobPEvans/.github-ai/.github/workflows/suite-ci.yml@v2
     with:
       repo_context: "Reusable GitHub Actions workflows for AI-powered CI/CD automation (prompts, scripts, YAML workflows)"
-      ci_structure: "test.yml (bun test for JavaScript scripts)"
-      workflow_name: "Tests"
+      ci_structure: "test.yml (bun test for JavaScript scripts), run by ci-gate.yml on pull requests"
+      failure_conclusion: failure
+      failure_run_id: ${{ inputs.failure_run_id }}
+      failure_head_branch: ${{ inputs.failure_head_branch }}
+      failure_head_repository: ${{ github.repository }}
     secrets:
       LLM_ROUTER_BASE_URL: ${{ secrets.LLM_ROUTER_BASE_URL }}
       LLM_ROUTER_API_KEY: ${{ secrets.LLM_ROUTER_API_KEY }}
