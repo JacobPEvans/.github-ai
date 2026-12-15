@@ -53,6 +53,8 @@ jobs:
             */yarn.lock
             *.lock
             Cargo.lock
+            CHANGELOG.md
+            */CHANGELOG.md
             */Cargo.lock
             go.sum
             */go.sum
