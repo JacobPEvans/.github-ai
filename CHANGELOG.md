@@ -5,6 +5,13 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/),
 and this project adheres to [Semantic Versioning](https://semver.org/).
 
+## [4.1.0](https://github.com/JacobPEvans/.github-ai/compare/v4.0.0...v4.1.0) (2026-12-15)
+
+
+### Bug Fixes
+
+* **pr-size-gate:** do not count generated changelogs ([#435](https://github.com/JacobPEvans/.github-ai/issues/435)) ([8cd3d07](https://github.com/JacobPEvans/.github-ai/commit/8cd3d07ace3ab0a020b5d64d1d8cd36829366107))
+
 ## [4.0.0](https://github.com/JacobPEvans/.github-ai/compare/v2.107.0...v4.0.0) (2026-12-07)
 
 
