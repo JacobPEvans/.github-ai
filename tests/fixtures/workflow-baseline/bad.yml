@@ -1,0 +1,10 @@
+name: Bad
+on:
+  pull_request:
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: some-org/some-action@main
+  call:
+    uses: JacobPEvans/.github-ai/.github/workflows/policy-gate.yml@main

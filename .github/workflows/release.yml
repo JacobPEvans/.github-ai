@@ -9,6 +9,12 @@ on:
 
 permissions: {}
 
+# A running release is never cancelled; a newer pending run replaces an older pending one, and release-please
+# recomputes from the default branch each time.
+concurrency:
+  group: release-${{ github.repository }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: false
+
 jobs:
   release:
     permissions:

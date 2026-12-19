@@ -1,0 +1,9 @@
+name: Shared group
+on:
+  pull_request:
+concurrency:
+  group: shared-group
+  cancel-in-progress: true
+jobs:
+  call:
+    uses: ./tests/fixtures/workflow-baseline/callee.yml

@@ -1,0 +1,6 @@
+name: Remote callee
+on:
+  pull_request:
+jobs:
+  call:
+    uses: some-org/some-repo/.github/workflows/reusable.yml@v1

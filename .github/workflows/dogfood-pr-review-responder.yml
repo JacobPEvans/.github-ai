@@ -13,6 +13,10 @@ on:
 permissions:
   contents: read
   id-token: write
+# One response at a time per pull request; a response in progress is not cancelled.
+concurrency:
+  group: dogfood-pr-review-responder-${{ github.repository }}-${{ github.event.pull_request.number || inputs.pr_number }}
+  cancel-in-progress: false
 jobs:
   respond:
     uses: ./.github/workflows/cc-pr-review-responder.yml

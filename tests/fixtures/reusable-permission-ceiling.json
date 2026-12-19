@@ -165,5 +165,8 @@
     "contents": "read",
     "id-token": "write",
     "pull-requests": "read"
+  },
+  "workflow-baseline.yml": {
+    "contents": "read"
   }
 }

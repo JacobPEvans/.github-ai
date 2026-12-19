@@ -1,0 +1,12 @@
+name: Masked group
+on:
+  pull_request:
+concurrency:
+  group: shared-group
+  cancel-in-progress: true
+jobs:
+  call:
+    concurrency:
+      group: other-group
+      cancel-in-progress: true
+    uses: ./tests/fixtures/workflow-baseline/callee.yml
