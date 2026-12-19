@@ -60,8 +60,9 @@ workflow's.
 - *Single PR* — consumer caller on `pull_request: [synchronize]` +
   `pull_request_review: [submitted]` for instant cleanup.
 - *Org sweep* — the hub's `dogfood-review-thread-sweep.yml` runs hourly over
-  the repos in the org-level `AI_SWEEP_REPOS` variable (managed by
-  tofu-github). Consumer repos need **zero files** for sweep coverage.
+  the repos in the `AI_SWEEP_REPOS` Actions variable, or the inline list of
+  this owner's repositories when the variable is unset. Consumer repos need
+  **zero files** for sweep coverage.
 
 **Token requirement** (hard-won): `resolveReviewThread` requires a token with
 **Contents read-write** — `pull-requests: write` alone is not enough — and the
