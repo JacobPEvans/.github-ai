@@ -46,9 +46,18 @@ test('openhands-review pins every non-local action to a commit', () => {
 
 test('the verdict job decides from the review on the head commit', () => {
   expect(verdict.needs).toBe('review');
-  expect(verdict.permissions).toEqual({ 'pull-requests': 'read' });
-  const script = verdict.steps[0].run;
-  expect(script).toContain('env.HEAD_SHA');
+  expect(verdict.permissions).toEqual({ contents: 'read', 'pull-requests': 'read' });
+  const script = verdict.steps.find((step) => step.name === 'Read the OpenHands review on the head commit').run;
+  expect(script).toContain('review-state.sh');
   expect(script).toContain('CHANGES_REQUESTED');
   expect(script).toContain('NONE');
+});
+
+test('the review job retries once when the agent ends without posting a review', () => {
+  expect(run.run).toContain('for attempt in 1 2');
+  expect(run.run).toContain('review-state.sh');
+  // Shell arithmetic rejects a fractional limit such as 7.5, which `timeout` accepts.
+  expect(run.run).not.toContain('TIME_LIMIT_MINUTES * 60');
+  expect(run.run).toContain("m * 60");
+  expect(run.env.HEAD_SHA).toBe('${{ github.event.pull_request.head.sha }}');
 });
