@@ -29,7 +29,7 @@ repositories are public. An explicit-secret caller forwards the pair:
 ```yaml
 jobs:
   run:
-    uses: JacobPEvans/.github-ai/.github/workflows/<name>.yml@v1
+    uses: JacobPEvans/.github-ai/.github/workflows/<name>.yml@v4
     secrets:
       LLM_ROUTER_BASE_URL: ${{ secrets.LLM_ROUTER_BASE_URL }}
       LLM_ROUTER_API_KEY: ${{ secrets.LLM_ROUTER_API_KEY }}

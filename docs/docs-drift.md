@@ -92,7 +92,7 @@ permissions:
   pull-requests: write
 jobs:
   docs-drift:
-    uses: JacobPEvans/.github-ai/.github/workflows/docs-drift.yml@v1
+    uses: JacobPEvans/.github-ai/.github/workflows/docs-drift.yml@v4
     secrets:
       LLM_ROUTER_BASE_URL: ${{ secrets.LLM_ROUTER_BASE_URL }}
       LLM_ROUTER_API_KEY: ${{ secrets.LLM_ROUTER_API_KEY }}

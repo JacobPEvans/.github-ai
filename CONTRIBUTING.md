@@ -55,10 +55,10 @@ jobs:
     timeout-minutes: 5
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v6
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
 
       - name: Checkout ai-workflows scripts
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           repository: JacobPEvans/.github-ai
           ref: ${{ job.workflow_sha }}
@@ -123,7 +123,7 @@ Never mix programming languages within a file. Each file must contain a single l
 **Pattern for extracted JS scripts** (`actions/github-script`):
 
 ```yaml
-- uses: actions/github-script@v8
+- uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9
   with:
     script: |
       const run = require('./.ai-workflows/.github/scripts/<dir>/<name>.js');
@@ -160,7 +160,7 @@ reusable workflows from our own organizations to their floating major tag, which
 - uses: JacobPEvans/.github-ai/.github/workflows/<name>.yml@vN
 ```
 
-Do not pin `@main`, `@develop` or a branch.
+The OIDC merge gate, `_ai-merge-gate-oidc.yml`, keeps a reviewed release SHA. Do not pin `@main`, `@develop` or a branch.
 
 ## Commit Messages
 

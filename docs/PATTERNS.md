@@ -152,7 +152,7 @@ When a bot creates the PR and isn't in `allowed_bots`, the step shows as **skipp
 ```yaml
 jobs:
   link-issues:
-    uses: JacobPEvans/.github-ai/.github/workflows/issue-linker.yml@v1
+    uses: JacobPEvans/.github-ai/.github/workflows/issue-linker.yml@v4
     with:
       allowed_bots: "claude"  # Allow Claude App PRs to be linked
     secrets: inherit

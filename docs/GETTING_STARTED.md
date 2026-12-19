@@ -33,11 +33,8 @@ jobs:
 
 **Important**: Consumer callers must declare `permissions:` explicitly. CodeQL and branch protection rules may block merges if permissions are missing.
 
-**Versioning**: Pin first-party reusable workflows from our own organizations, such as the ones in this repository, to their floating major
-tag, for example `@v4`; release-please moves that tag. Pin third-party actions and workflows to a full 40-character commit SHA, with the release
-tag in a trailing comment. Renovate moves the SHA and the comment together. A patch bump merges after the Merge Gate is green. A minor or major
-bump is merged by a person. The OIDC workflow below keeps its reviewed release SHA. Do not pin `@main`, `@develop` or a branch. A new major tag is
-a human decision.
+**Versioning**: Pin first-party reusable workflows to their floating major tag, for example `@v4`. The full pin policy, including third-party
+actions and the OIDC exception, is in [Version Pins](../CONTRIBUTING.md#version-pins).
 
 ## AI Merge Gate
 
@@ -122,7 +119,7 @@ jobs:
       id-token: write # required by the OIDC credential step in the fix job
       issues: write
       pull-requests: write
-    uses: JacobPEvans/.github-ai/.github/workflows/suite-ci.yml@v1
+    uses: JacobPEvans/.github-ai/.github/workflows/suite-ci.yml@v4
     with:
       workflow_name: CI
       repo_context: Brief description of this repository
