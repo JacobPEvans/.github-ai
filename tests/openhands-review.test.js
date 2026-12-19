@@ -56,5 +56,8 @@ test('the verdict job decides from the review on the head commit', () => {
 test('the review job retries once when the agent ends without posting a review', () => {
   expect(run.run).toContain('for attempt in 1 2');
   expect(run.run).toContain('review-state.sh');
+  // Shell arithmetic rejects a fractional limit such as 7.5, which `timeout` accepts.
+  expect(run.run).not.toContain('TIME_LIMIT_MINUTES * 60');
+  expect(run.run).toContain("m * 60");
   expect(run.env.HEAD_SHA).toBe('${{ github.event.pull_request.head.sha }}');
 });

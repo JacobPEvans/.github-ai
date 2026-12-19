@@ -180,7 +180,7 @@ jobs:
           set -euo pipefail
           # The agent posts the review through the GitHub API and can end its run without posting one. Retry once,
           # inside the same time limit; the verdict job fails when no review exists on the head commit.
-          deadline=$((SECONDS + TIME_LIMIT_MINUTES * 60))
+          deadline=$((SECONDS + $(awk -v m="$TIME_LIMIT_MINUTES" 'BEGIN { printf "%d", m * 60 }')))
           for attempt in 1 2; do
             rc=0
             timeout --kill-after=30s "$((deadline - SECONDS))s" \
