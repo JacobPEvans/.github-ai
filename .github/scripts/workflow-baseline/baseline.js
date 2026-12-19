@@ -11,7 +11,7 @@ const { readdirSync, readFileSync, statSync } = require('fs');
 const { join } = require('path');
 
 const MOVING_REFS = new Set(['main', 'master', 'develop', 'HEAD']);
-const PULL_REQUEST_EVENTS = ['pull_request', 'pull_request_target'];
+const PULL_REQUEST_EVENTS = ['pull_request', 'pull_request_target', 'pull_request_review', 'pull_request_review_comment'];
 
 function triggers(workflow) {
   const on = workflow.on ?? workflow[true];
@@ -55,19 +55,21 @@ function violations(file, workflow) {
   // remote workflow needs the caller to declare its own concurrency.
   const localCallee = (job) => {
     try {
-      return Bun.YAML.parse(readFileSync(job.uses, 'utf8'));
+      return Bun.YAML.parse(readFileSync(job.uses.replace(/@[^@/]*$/, ''), 'utf8'));
     } catch {
       return null;
     }
   };
-  const delegates = (job) => {
-    if (typeof job.uses !== 'string') return false;
-    return job.uses.startsWith('./') && declares(localCallee(job)?.concurrency);
-  };
+  const isLocal = (job) => typeof job.uses === 'string' && job.uses.startsWith('./');
+  const delegates = (job) => isLocal(job) && declares(localCallee(job)?.concurrency);
+  const groupsOf = (callee) =>
+    [callee?.concurrency, ...Object.values(callee?.jobs ?? {}).map((calleeJob) => calleeJob.concurrency)]
+      .map((concurrency) => concurrency?.group)
+      .filter(Boolean);
   for (const [id, job] of jobs) {
-    if (typeof job.uses !== 'string' || !job.uses.startsWith('./')) continue;
+    if (!isLocal(job)) continue;
     const callerGroup = (job.concurrency ?? workflow.concurrency)?.group;
-    if (callerGroup && callerGroup === localCallee(job)?.concurrency?.group) {
+    if (callerGroup && groupsOf(localCallee(job)).includes(callerGroup)) {
       add(id, 'concurrency', 'caller and called workflow share a concurrency group; the caller is cancelled');
     }
   }

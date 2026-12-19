@@ -1,0 +1,12 @@
+name: Callee job group
+on:
+  workflow_call:
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    concurrency:
+      group: job-group
+      cancel-in-progress: true
+    steps:
+      - run: echo ok

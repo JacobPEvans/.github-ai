@@ -1,0 +1,9 @@
+name: Job group clash
+on:
+  pull_request:
+concurrency:
+  group: job-group
+  cancel-in-progress: true
+jobs:
+  call:
+    uses: ./tests/fixtures/workflow-baseline/callee-job-group.yml

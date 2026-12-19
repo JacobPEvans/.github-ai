@@ -28,6 +28,14 @@ test('a job that calls a remote workflow does not satisfy the caller concurrency
   expect(rulesIn(join(fixtures, 'remote-callee.yml'))).toEqual(['(workflow):concurrency']);
 });
 
+test('a caller group equal to a job group of the called workflow breaks the rule', () => {
+  expect(rulesIn(join(fixtures, 'job-group-clash.yml'))).toEqual(['call:concurrency']);
+});
+
+test('a pull request review workflow is held to the concurrency rule', () => {
+  expect(rulesIn(join(fixtures, 'review-event.yml'))).toEqual(['(workflow):concurrency']);
+});
+
 test('the good fixture breaks none', () => {
   expect(rulesIn(join(fixtures, 'good.yml'))).toEqual([]);
 });
