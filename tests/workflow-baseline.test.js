@@ -20,6 +20,10 @@ test('a concurrency block with no group does not count', () => {
   expect(rulesIn(join(fixtures, 'no-group.yml'))).toEqual(['(workflow):concurrency']);
 });
 
+test('a caller that shares its concurrency group with the called workflow breaks the rule', () => {
+  expect(rulesIn(join(fixtures, 'shared-group.yml'))).toEqual(['call:concurrency']);
+});
+
 test('the good fixture breaks none', () => {
   expect(rulesIn(join(fixtures, 'good.yml'))).toEqual([]);
 });

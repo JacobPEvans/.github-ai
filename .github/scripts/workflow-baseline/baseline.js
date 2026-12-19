@@ -50,18 +50,28 @@ function violations(file, workflow) {
     }
   }
 
-  // A job that calls a reusable workflow leaves concurrency to the callee: a caller group equal to the callee's
-  // group stops the run at startup. A local callee is read here; shortcut: a remote callee is trusted, so
-  // check the repository that owns it.
+  // A job that calls a reusable workflow leaves concurrency to the callee. A caller group equal to the callee's
+  // group cancels the caller, so that pair is a violation. A local callee is read here; shortcut: a remote callee
+  // is trusted, so check the repository that owns it.
+  const localCallee = (job) => {
+    try {
+      return Bun.YAML.parse(readFileSync(job.uses, 'utf8'));
+    } catch {
+      return null;
+    }
+  };
   const delegates = (job) => {
     if (typeof job.uses !== 'string') return false;
     if (!job.uses.startsWith('./')) return true;
-    try {
-      return declares(Bun.YAML.parse(readFileSync(job.uses, 'utf8')).concurrency);
-    } catch {
-      return false;
-    }
+    return declares(localCallee(job)?.concurrency);
   };
+  for (const [id, job] of jobs) {
+    if (typeof job.uses !== 'string' || !job.uses.startsWith('./')) continue;
+    const callerGroup = (job.concurrency ?? workflow.concurrency)?.group;
+    if (callerGroup && callerGroup === localCallee(job)?.concurrency?.group) {
+      add(id, 'concurrency', 'caller and called workflow share a concurrency group; the caller is cancelled');
+    }
+  }
   const onPullRequest = triggers(workflow).some((event) => PULL_REQUEST_EVENTS.includes(event));
   const covered =
     declares(workflow.concurrency) ||
