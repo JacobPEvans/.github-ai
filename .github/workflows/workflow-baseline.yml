@@ -14,11 +14,6 @@ on:
         type: string
         required: false
         default: .github/workflows
-      runner_label:
-        description: "Runner label. `review` selects the self-hosted review pool; any other value runs on GitHub-hosted ubuntu-24.04."
-        type: string
-        required: false
-        default: ubuntu-24.04
 
 permissions:
   contents: read
@@ -26,7 +21,7 @@ permissions:
 jobs:
   baseline:
     name: Workflow baseline
-    runs-on: ${{ inputs.runner_label == 'review' && 'review' || 'ubuntu-24.04' }}
+    runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
       - name: Checkout the repository

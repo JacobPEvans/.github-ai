@@ -22,7 +22,10 @@ function triggers(workflow) {
 
 // A group with no `cancel-in-progress` leaves the choice to the default; the baseline asks for it to be stated.
 const declares = (concurrency) =>
-  concurrency !== null && typeof concurrency === 'object' && concurrency['cancel-in-progress'] !== undefined;
+  concurrency !== null &&
+  typeof concurrency === 'object' &&
+  Boolean(concurrency.group) &&
+  concurrency['cancel-in-progress'] !== undefined;
 
 function movingRef(uses) {
   if (typeof uses !== 'string' || uses.startsWith('./') || uses.startsWith('docker://')) return null;

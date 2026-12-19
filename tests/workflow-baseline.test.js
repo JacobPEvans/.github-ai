@@ -16,6 +16,10 @@ test('the bad fixture breaks every rule', () => {
   ]);
 });
 
+test('a concurrency block with no group does not count', () => {
+  expect(rulesIn(join(fixtures, 'no-group.yml'))).toEqual(['(workflow):concurrency']);
+});
+
 test('the good fixture breaks none', () => {
   expect(rulesIn(join(fixtures, 'good.yml'))).toEqual([]);
 });
