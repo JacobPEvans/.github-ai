@@ -19,4 +19,4 @@ jobs:
   baseline:
     permissions:
       contents: read
-    uses: JacobPEvans/.github-ai/.github/workflows/workflow-baseline.yml@v2
+    uses: JacobPEvans/.github-ai/.github/workflows/workflow-baseline.yml@v4
