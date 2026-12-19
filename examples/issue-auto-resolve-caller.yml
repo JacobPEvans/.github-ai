@@ -51,7 +51,7 @@ jobs:
     if: >-
       github.event_name == 'issues' &&
       (github.event.action == 'opened' || github.event.action == 'reopened')
-    uses: JacobPEvans/.github-ai/.github/workflows/issue-triage.yml@v1
+    uses: JacobPEvans/.github-ai/.github/workflows/issue-triage.yml@v4
     secrets: inherit
 
   resolve:
@@ -64,7 +64,7 @@ jobs:
       !(github.event_name == 'issues' &&
         github.event.action == 'labeled' &&
         github.event.label.name != 'ai:ready')
-    uses: JacobPEvans/.github-ai/.github/workflows/cc-issue-resolver.yml@v1
+    uses: JacobPEvans/.github-ai/.github/workflows/cc-issue-resolver.yml@v4
     secrets: inherit
     with:
       # Describe your repo so Claude has context (language, frameworks, how it builds).

@@ -29,7 +29,7 @@ permissions:
 
 jobs:
   respond:
-    uses: JacobPEvans/.github-ai/.github/workflows/cc-pr-review-responder.yml@v1
+    uses: JacobPEvans/.github-ai/.github/workflows/cc-pr-review-responder.yml@v4
     # with:
     #   repo_context: "Terraform modules for the homelab Proxmox cluster."
     #
