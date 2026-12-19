@@ -5,6 +5,20 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/),
 and this project adheres to [Semantic Versioning](https://semver.org/).
 
+## [4.2.0](https://github.com/JacobPEvans/.github-ai/compare/v4.1.0...v4.2.0) (2026-12-19)
+
+
+### Features
+
+* **ci:** add a workflow baseline lint ([#439](https://github.com/JacobPEvans/.github-ai/issues/439)) ([42def98](https://github.com/JacobPEvans/.github-ai/commit/42def98d066a6df14d1af5b2167ebfbe60a6600f))
+
+
+### Bug Fixes
+
+* **ci:** read the live pull request text in the policy gate review ([#438](https://github.com/JacobPEvans/.github-ai/issues/438)) ([aade54b](https://github.com/JacobPEvans/.github-ai/commit/aade54b9c89f447c9a54963db68e87df66429496))
+* **ci:** retry the OpenHands review when it posts no review ([#441](https://github.com/JacobPEvans/.github-ai/issues/441)) ([87ded94](https://github.com/JacobPEvans/.github-ai/commit/87ded946abb2c74b8fcf9d051abbd0e091cb59a6))
+* **ci:** sweep review threads only in repositories this owner holds ([#437](https://github.com/JacobPEvans/.github-ai/issues/437)) ([bdefa96](https://github.com/JacobPEvans/.github-ai/commit/bdefa9630e38d4c43a7f0af17f219ec180aedd13))
+
 ## [4.1.0](https://github.com/JacobPEvans/.github-ai/compare/v4.0.0...v4.1.0) (2026-12-15)
 
 
