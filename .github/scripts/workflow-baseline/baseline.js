@@ -51,8 +51,8 @@ function violations(file, workflow) {
   }
 
   // A job that calls a reusable workflow leaves concurrency to the callee. A caller group equal to the callee's
-  // group cancels the caller, so that pair is a violation. A local callee is read here; shortcut: a remote callee
-  // is trusted, so check the repository that owns it.
+  // group cancels the caller, so that pair is a violation. Only a local callee is read, so a job that calls a
+  // remote workflow needs the caller to declare its own concurrency.
   const localCallee = (job) => {
     try {
       return Bun.YAML.parse(readFileSync(job.uses, 'utf8'));
@@ -62,8 +62,7 @@ function violations(file, workflow) {
   };
   const delegates = (job) => {
     if (typeof job.uses !== 'string') return false;
-    if (!job.uses.startsWith('./')) return true;
-    return declares(localCallee(job)?.concurrency);
+    return job.uses.startsWith('./') && declares(localCallee(job)?.concurrency);
   };
   for (const [id, job] of jobs) {
     if (typeof job.uses !== 'string' || !job.uses.startsWith('./')) continue;
