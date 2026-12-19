@@ -82,7 +82,7 @@ permissions:
   actions: read
 jobs:
   digest:
-    uses: JacobPEvans/.github-ai/.github/workflows/repo-hygiene-digest.yml@v1
+    uses: JacobPEvans/.github-ai/.github/workflows/repo-hygiene-digest.yml@v4
     with:
       repos: owner/one,owner/two
       slack: true

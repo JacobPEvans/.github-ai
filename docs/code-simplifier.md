@@ -38,7 +38,7 @@ permissions:
   pull-requests: write
 jobs:
   simplify:
-    uses: JacobPEvans/.github-ai/.github/workflows/cc-code-simplifier.yml@v1
+    uses: JacobPEvans/.github-ai/.github/workflows/cc-code-simplifier.yml@v4
     secrets: inherit
 ```
 

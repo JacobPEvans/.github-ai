@@ -71,7 +71,7 @@ permissions:
   pull-requests: write
 jobs:
   thread-triage:
-    uses: JacobPEvans/.github-ai/.github/workflows/thread-triage.yml@v1
+    uses: JacobPEvans/.github-ai/.github/workflows/thread-triage.yml@v4
     secrets:
       LLM_ROUTER_BASE_URL: ${{ secrets.LLM_ROUTER_BASE_URL }}
       LLM_ROUTER_API_KEY: ${{ secrets.LLM_ROUTER_API_KEY }}

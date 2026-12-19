@@ -72,8 +72,9 @@ workflow.
 
 ## Version Pins
 
-Pin every GitHub Action and every `dryvist/*` reusable workflow to a full 40-character commit SHA, with the release tag in a trailing
-comment. Do not pin `@main`, `@develop`, or a bare major tag such as `@vN`.
+Pin every third-party GitHub Action and workflow to a full 40-character commit SHA, with the release tag in a trailing comment. Pin
+first-party reusable workflows from our own organizations to their floating major tag, for example `@v4`. Do not pin `@main`, `@develop` or a
+branch.
 
 ## Workflow Permissions
 
