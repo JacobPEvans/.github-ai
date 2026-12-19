@@ -160,7 +160,7 @@ reusable workflows from our own organizations to their floating major tag, which
 - uses: JacobPEvans/.github-ai/.github/workflows/<name>.yml@vN
 ```
 
-Do not pin `@main`, `@develop` or a branch.
+The OIDC merge gate, `_ai-merge-gate-oidc.yml`, keeps a reviewed release SHA. Do not pin `@main`, `@develop` or a branch.
 
 ## Commit Messages
 

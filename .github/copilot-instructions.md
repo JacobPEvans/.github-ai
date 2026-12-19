@@ -72,9 +72,7 @@ workflow.
 
 ## Version Pins
 
-Pin every third-party GitHub Action and workflow to a full 40-character commit SHA, with the release tag in a trailing comment. Pin
-first-party reusable workflows from our own organizations to their floating major tag, for example `@v4`. Do not pin `@main`, `@develop` or a
-branch.
+Follow the pin policy in [CONTRIBUTING.md](../CONTRIBUTING.md#version-pins).
 
 ## Workflow Permissions
 
