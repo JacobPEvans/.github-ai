@@ -152,14 +152,15 @@ maximum. Consumer repo callers must also declare sufficient permissions.
 
 ## Version Pins
 
-Pin every GitHub Action and every `dryvist/*` reusable workflow to a full 40-character commit SHA, with the release tag in a trailing comment:
+Pin every third-party GitHub Action and workflow to a full 40-character commit SHA, with the release tag in a trailing comment. Pin first-party
+reusable workflows from our own organizations to their floating major tag, which release-please moves:
 
 ```yaml
 - uses: actions/checkout@<40-hex-sha> # vX.Y.Z
-- uses: JacobPEvans/.github-ai/.github/workflows/<name>.yml@<40-hex-sha> # vX.Y.Z
+- uses: JacobPEvans/.github-ai/.github/workflows/<name>.yml@vN
 ```
 
-Do not pin `@main`, `@develop`, or a bare major tag such as `@vN`.
+Do not pin `@main`, `@develop` or a branch.
 
 ## Commit Messages
 

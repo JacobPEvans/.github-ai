@@ -27,15 +27,17 @@ permissions:
   issues: write            # add what this workflow needs
 jobs:
   run:
-    uses: JacobPEvans/.github-ai/.github/workflows/<name>.yml@v1
+    uses: JacobPEvans/.github-ai/.github/workflows/<name>.yml@v4
     secrets: inherit
 ```
 
 **Important**: Consumer callers must declare `permissions:` explicitly. CodeQL and branch protection rules may block merges if permissions are missing.
 
-**Versioning**: Pin the reusable workflow to a full 40-character commit SHA, with the release tag in a trailing comment. Do not pin
-`@main`, `@develop`, a branch, or a bare major tag such as `@vN`. Renovate moves the SHA and the comment together. A patch bump merges
-after the Merge Gate is green. A minor or major bump is merged by a person.
+**Versioning**: Pin first-party reusable workflows from our own organizations, such as the ones in this repository, to their floating major
+tag, for example `@v4`; release-please moves that tag. Pin third-party actions and workflows to a full 40-character commit SHA, with the release
+tag in a trailing comment. Renovate moves the SHA and the comment together. A patch bump merges after the Merge Gate is green. A minor or major
+bump is merged by a person. The OIDC workflow below keeps its reviewed release SHA. Do not pin `@main`, `@develop` or a branch. A new major tag is
+a human decision.
 
 ## AI Merge Gate
 
