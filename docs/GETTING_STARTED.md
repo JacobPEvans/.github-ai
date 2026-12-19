@@ -33,9 +33,8 @@ jobs:
 
 **Important**: Consumer callers must declare `permissions:` explicitly. CodeQL and branch protection rules may block merges if permissions are missing.
 
-**Versioning**: Pin the reusable workflow to a full 40-character commit SHA, with the release tag in a trailing comment. Do not pin
-`@main`, `@develop`, a branch, or a bare major tag such as `@vN`. Renovate moves the SHA and the comment together. A patch bump merges
-after the Merge Gate is green. A minor or major bump is merged by a person.
+**Versioning**: Pin the reusable workflow to its floating major tag, for example `@v4`. Do not pin `@main`, `@develop`, a branch, a commit
+SHA or an exact `vX.Y.Z` tag. The floating tag moves with each compatible release; a new major tag is a human decision.
 
 ## AI Merge Gate
 
