@@ -1,0 +1,25 @@
+const { expect, test } = require('bun:test');
+const { join } = require('path');
+const { checkPaths } = require('../.github/scripts/workflow-baseline/baseline.js');
+
+// The baseline lint fails a workflow that breaks a rule, passes one that meets them, and holds for this
+// repository's own workflows. Consumers run it through workflow-baseline.yml.
+const fixtures = join('tests', 'fixtures', 'workflow-baseline');
+const rulesIn = (path) => checkPaths([path]).map(({ job, rule }) => `${job}:${rule}`).sort();
+
+test('the bad fixture breaks every rule', () => {
+  expect(rulesIn(join(fixtures, 'bad.yml'))).toEqual([
+    '(workflow):concurrency',
+    'build:pin',
+    'build:timeout',
+    'call:pin',
+  ]);
+});
+
+test('the good fixture breaks none', () => {
+  expect(rulesIn(join(fixtures, 'good.yml'))).toEqual([]);
+});
+
+test('this repository workflows meet the baseline', () => {
+  expect(checkPaths([join('.github', 'workflows')])).toEqual([]);
+});

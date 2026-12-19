@@ -1,0 +1,93 @@
+// Workflow baseline: rules every workflow of a repository meets.
+//   timeout     every job that runs steps sets timeout-minutes
+//   concurrency a workflow that runs on pull requests declares a concurrency group and states cancel-in-progress;
+//               true cancels the superseded run, false is a stated decision to let it finish
+//   pin         no `uses:` names a moving branch (main, master, develop, HEAD); internal refs use a release tag
+//
+// Run with bun. Each argument is a workflow file or a directory of workflow files; the default is .github/workflows.
+//   bun .github/scripts/workflow-baseline/baseline.js [path ...]
+// Exits 1 and prints `file: job: rule: message` for each violation.
+const { readdirSync, readFileSync, statSync } = require('fs');
+const { join } = require('path');
+
+const MOVING_REFS = new Set(['main', 'master', 'develop', 'HEAD']);
+const PULL_REQUEST_EVENTS = ['pull_request', 'pull_request_target'];
+
+function triggers(workflow) {
+  const on = workflow.on ?? workflow[true];
+  if (typeof on === 'string') return [on];
+  if (Array.isArray(on)) return on;
+  return on !== null && typeof on === 'object' ? Object.keys(on) : [];
+}
+
+// A group with no `cancel-in-progress` leaves the choice to the default; the baseline asks for it to be stated.
+const declares = (concurrency) =>
+  concurrency !== null && typeof concurrency === 'object' && concurrency['cancel-in-progress'] !== undefined;
+
+function movingRef(uses) {
+  if (typeof uses !== 'string' || uses.startsWith('./') || uses.startsWith('docker://')) return null;
+  const at = uses.lastIndexOf('@');
+  return at > 0 && MOVING_REFS.has(uses.slice(at + 1)) ? uses : null;
+}
+
+function violations(file, workflow) {
+  const found = [];
+  const add = (job, rule, message) => found.push({ file, job, rule, message });
+  const jobs = Object.entries(workflow.jobs ?? {});
+
+  for (const [id, job] of jobs) {
+    if (job['runs-on'] !== undefined && job['timeout-minutes'] === undefined) {
+      add(id, 'timeout', 'set timeout-minutes');
+    }
+    const jobRef = movingRef(job.uses);
+    if (jobRef) add(id, 'pin', `${jobRef} names a moving branch; use a release tag`);
+    for (const step of job.steps ?? []) {
+      const ref = movingRef(step.uses);
+      if (ref) add(id, 'pin', `${ref} names a moving branch; use a release tag or a commit SHA`);
+    }
+  }
+
+  // A job that calls a reusable workflow leaves concurrency to the callee: a caller group equal to the callee's
+  // group stops the run at startup. A local callee is read here; shortcut: a remote callee is trusted, so
+  // check the repository that owns it.
+  const delegates = (job) => {
+    if (typeof job.uses !== 'string') return false;
+    if (!job.uses.startsWith('./')) return true;
+    try {
+      return declares(Bun.YAML.parse(readFileSync(job.uses, 'utf8')).concurrency);
+    } catch {
+      return false;
+    }
+  };
+  const onPullRequest = triggers(workflow).some((event) => PULL_REQUEST_EVENTS.includes(event));
+  const covered =
+    declares(workflow.concurrency) ||
+    (jobs.length > 0 && jobs.every(([, job]) => declares(job.concurrency) || delegates(job)));
+  if (onPullRequest && !covered) {
+    add('(workflow)', 'concurrency', 'declare a concurrency group and state cancel-in-progress');
+  }
+  return found;
+}
+
+function workflowFiles(path) {
+  if (!statSync(path).isDirectory()) return [path];
+  return readdirSync(path)
+    .filter((name) => /\.ya?ml$/.test(name))
+    .sort()
+    .map((name) => join(path, name));
+}
+
+function checkPaths(paths) {
+  return paths
+    .flatMap(workflowFiles)
+    .flatMap((file) => violations(file, Bun.YAML.parse(readFileSync(file, 'utf8')) ?? {}));
+}
+
+if (require.main === module) {
+  const found = checkPaths(process.argv.length > 2 ? process.argv.slice(2) : [join('.github', 'workflows')]);
+  for (const { file, job, rule, message } of found) console.log(`${file}: ${job}: ${rule}: ${message}`);
+  console.error(`workflow baseline: ${found.length} violation(s)`);
+  process.exit(found.length === 0 ? 0 : 1);
+}
+
+module.exports = { checkPaths, violations };

@@ -14,6 +14,11 @@ permissions:
   contents: read
   pull-requests: write
 
+# A new push supersedes the review of the old head.
+concurrency:
+  group: ai-review-${{ github.repository }}-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
 jobs:
   scope:
     name: Classify CI scope (Jev)

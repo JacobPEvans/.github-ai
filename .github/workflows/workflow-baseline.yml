@@ -1,0 +1,53 @@
+# Workflow baseline lint, for any repository that owns workflows.
+#
+# Fails when a workflow breaks the baseline in .github/scripts/workflow-baseline/baseline.js: a job with no
+# timeout-minutes, a pull request workflow with no stated concurrency, or a `uses:` that names a moving branch.
+# Example caller: examples/workflow-baseline-caller.yml.
+
+name: Workflow Baseline
+
+on:
+  workflow_call:
+    inputs:
+      paths:
+        description: Space-separated workflow files or directories to check, relative to the repository root.
+        type: string
+        required: false
+        default: .github/workflows
+      runner_label:
+        description: "Runner label. `review` selects the self-hosted review pool; any other value runs on GitHub-hosted ubuntu-24.04."
+        type: string
+        required: false
+        default: ubuntu-24.04
+
+permissions:
+  contents: read
+
+jobs:
+  baseline:
+    name: Workflow baseline
+    runs-on: ${{ inputs.runner_label == 'review' && 'review' || 'ubuntu-24.04' }}
+    timeout-minutes: 5
+    steps:
+      - name: Checkout the repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Checkout the baseline script
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: JacobPEvans/.github-ai
+          ref: ${{ job.workflow_sha }}
+          sparse-checkout: .github/scripts/workflow-baseline
+          path: .ai-workflows
+          persist-credentials: false
+
+      - name: Set up bun
+        uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+
+      - name: Check the workflows
+        env:
+          CHECK_PATHS: ${{ inputs.paths }}
+        shell: bash
+        run: bun .ai-workflows/.github/scripts/workflow-baseline/baseline.js $CHECK_PATHS

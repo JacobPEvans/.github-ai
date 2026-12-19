@@ -1,0 +1,14 @@
+name: Good
+on:
+  pull_request:
+concurrency:
+  group: good-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+  call:
+    uses: JacobPEvans/.github-ai/.github/workflows/policy-gate.yml@v2

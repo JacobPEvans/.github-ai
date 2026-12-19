@@ -1,0 +1,24 @@
+# Canonical Workflow Baseline caller for JacobPEvans/.github-ai
+#
+# Copy this file to .github/workflows/workflow-baseline.yml. It fails a pull request that adds or edits a workflow
+# with a job that has no timeout-minutes, a pull request workflow with no stated concurrency, or a `uses:` that
+# names a moving branch (main, master, develop, HEAD). No secrets.
+
+name: Workflow Baseline
+
+on:
+  pull_request:
+    paths:
+      - .github/workflows/**
+
+concurrency:
+  group: workflow-baseline-${{ github.repository }}-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+permissions: {}
+
+jobs:
+  baseline:
+    permissions:
+      contents: read
+    uses: JacobPEvans/.github-ai/.github/workflows/workflow-baseline.yml@v2
