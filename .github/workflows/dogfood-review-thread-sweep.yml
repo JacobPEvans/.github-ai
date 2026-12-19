@@ -1,9 +1,9 @@
 # Dogfood: hourly org-wide sweep resolving stale bot review threads.
 #
 # Runs from this hub repo only — consumer repos need no caller for sweep
-# coverage. The repo list comes from the org-level AI_SWEEP_REPOS Actions
-# variable (managed in tofu-github from config/ai-callers.yml), with an inline
-# fallback until that variable is applied.
+# coverage. The repo list comes from the AI_SWEEP_REPOS Actions variable, with an
+# inline fallback of the repositories this owner holds. Every name must be a
+# repository of this owner, or the App token request fails with 404.
 #
 # No concurrency block on purpose: a caller sharing the reusable workflow's
 # exact concurrency group causes an opaque 0-job startup_failure.
@@ -23,5 +23,5 @@ jobs:
   sweep:
     uses: ./.github/workflows/review-thread-resolver.yml
     with:
-      sweep_repos: ${{ vars.AI_SWEEP_REPOS || 'ai-workflows,nix-darwin,nix-ai,nix-claude-code,nix-home,terraform-proxmox,ansible-proxmox,ansible-proxmox-apps,ansible-splunk,claude-code-plugins,ai-assistant-instructions' }}
+      sweep_repos: ${{ vars.AI_SWEEP_REPOS || '.agents,.github,.github-ai,docs,jpe-ai-voice,tofu-aws-bedrock,tofu-github' }}
     secrets: inherit
