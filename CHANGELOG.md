@@ -5,6 +5,15 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/),
 and this project adheres to [Semantic Versioning](https://semver.org/).
 
+## [4.3.0](https://github.com/JacobPEvans/.github-ai/compare/v4.2.0...v4.3.0) (2026-12-19)
+
+
+### Bug Fixes
+
+* **ci:** align the pin policy docs and the baseline example with the v4 tag ([#442](https://github.com/JacobPEvans/.github-ai/issues/442)) ([a0c329a](https://github.com/JacobPEvans/.github-ai/commit/a0c329a256e68ec94116743fc0be8d51abb99984))
+* **docs:** keep one copy of the pin policy and point the consumer examples at v4 ([#444](https://github.com/JacobPEvans/.github-ai/issues/444)) ([b875cde](https://github.com/JacobPEvans/.github-ai/commit/b875cdefd7947c9f979c05fe349d53fc55c58c0d))
+* **docs:** pin template checkout to v7 SHA ([#445](https://github.com/JacobPEvans/.github-ai/issues/445)) ([08395ee](https://github.com/JacobPEvans/.github-ai/commit/08395ee8aff883b3ebd31497f5b007d9416ddae0))
+
 ## [4.2.0](https://github.com/JacobPEvans/.github-ai/compare/v4.1.0...v4.2.0) (2026-12-19)
 
 
