@@ -111,7 +111,9 @@ jobs:
         with:
           repository: JacobPEvans/.github-ai
           ref: ${{ fromJSON(toJSON(job))['workflow_sha'] }}
-          sparse-checkout: .github/actions/checkout-prompts
+          sparse-checkout: |
+            .github/actions/checkout-prompts
+            .github/scripts/openhands
           sparse-checkout-cone-mode: false
           path: .ai-workflows
           persist-credentials: false
@@ -157,6 +159,10 @@ jobs:
           LLM_BASE_URL: ${{ secrets.LLM_ROUTER_BASE_URL }}
           LLM_API_KEY: ${{ secrets.LLM_ROUTER_API_KEY }}
           GITHUB_TOKEN: ${{ github.token }}
+          GH_TOKEN: ${{ github.token }}
+          REPOSITORY: ${{ github.repository }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          REVIEWER: ${{ inputs.reviewer_login }}
           AGENT_KIND: openhands
           REQUIRE_PINNED_ACTIONS: "true"
           COLLECT_FEEDBACK: "false"
@@ -172,22 +178,42 @@ jobs:
           TIME_LIMIT_MINUTES: ${{ inputs.time_limit_minutes }}
         run: |
           set -euo pipefail
-          rc=0
-          timeout --kill-after=30s "${TIME_LIMIT_MINUTES}m" \
-            python ../extensions/plugins/pr-review/scripts/agent_script.py || rc=$?
-          if [ "$rc" -eq 124 ] || [ "$rc" -eq 137 ]; then
-            echo "::error::OpenHands stopped at its ${TIME_LIMIT_MINUTES}-minute limit before it finished the review"
-          fi
-          exit "$rc"
+          # The agent posts the review through the GitHub API and can end its run without posting one. Retry once,
+          # inside the same time limit; the verdict job fails when no review exists on the head commit.
+          deadline=$((SECONDS + TIME_LIMIT_MINUTES * 60))
+          for attempt in 1 2; do
+            rc=0
+            timeout --kill-after=30s "$((deadline - SECONDS))s" \
+              python ../extensions/plugins/pr-review/scripts/agent_script.py || rc=$?
+            if [ "$rc" -eq 124 ] || [ "$rc" -eq 137 ]; then
+              echo "::error::OpenHands stopped at its ${TIME_LIMIT_MINUTES}-minute limit before it finished the review"
+            fi
+            [ "$rc" -eq 0 ] || exit "$rc"
+            state=$(bash ../.ai-workflows/.github/scripts/openhands/review-state.sh)
+            [ "$state" = NONE ] || exit 0
+            echo "::warning::OpenHands ended attempt $attempt without posting a review on $HEAD_SHA"
+            [ $((deadline - SECONDS)) -gt 60 ] || break
+          done
 
   verdict:
     name: openhands/verdict
     needs: review
     runs-on: ubuntu-26.04
     permissions:
+      contents: read
       pull-requests: read
     timeout-minutes: 3
     steps:
+      - name: Checkout the review state script
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          repository: JacobPEvans/.github-ai
+          ref: ${{ fromJSON(toJSON(job))['workflow_sha'] }}
+          sparse-checkout: .github/scripts/openhands
+          sparse-checkout-cone-mode: false
+          path: .ai-workflows
+          persist-credentials: false
+
       - name: Read the OpenHands review on the head commit
         env:
           GH_TOKEN: ${{ github.token }}
@@ -198,8 +224,7 @@ jobs:
           BLOCK: ${{ inputs.block }}
         run: |
           set -euo pipefail
-          state=$(gh api "repos/$REPOSITORY/pulls/$PR_NUMBER/reviews?per_page=100" --jq \
-            "[.[] | select(.user.login == env.REVIEWER and .commit_id == env.HEAD_SHA and .state != \"PENDING\")] | last | .state // \"NONE\"")
+          state=$(bash .ai-workflows/.github/scripts/openhands/review-state.sh)
           echo "OpenHands review state on $HEAD_SHA: $state"
           if [ "$state" = "NONE" ]; then
             echo "::error::OpenHands posted no review on $HEAD_SHA, so the review did not complete"
