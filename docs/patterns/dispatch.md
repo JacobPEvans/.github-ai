@@ -53,7 +53,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
   review:
     if: github.event_name == 'workflow_dispatch'
-    uses: JacobPEvans/.github-ai/.github/workflows/cc-post-merge-tests.yml@v1
+    uses: JacobPEvans/.github-ai/.github/workflows/cc-post-merge-tests.yml@v4
     with:
       commit_sha: ${{ inputs.commit_sha || github.sha }}
     secrets: inherit
@@ -146,7 +146,7 @@ jobs:
             -f issue_number="$ISSUE_NUM"
   run-triage:
     if: github.event_name == 'workflow_dispatch'
-    uses: JacobPEvans/.github-ai/.github/workflows/issue-triage.yml@v1
+    uses: JacobPEvans/.github-ai/.github/workflows/issue-triage.yml@v4
     secrets: inherit
     with:
       issue_number: ${{ inputs.issue_number }}
@@ -156,7 +156,7 @@ jobs:
       always() &&
       github.event_name == 'workflow_dispatch' &&
       (needs.run-triage.result == 'success' || needs.run-triage.result == 'skipped')
-    uses: JacobPEvans/.github-ai/.github/workflows/cc-issue-resolver.yml@v1
+    uses: JacobPEvans/.github-ai/.github/workflows/cc-issue-resolver.yml@v4
     secrets: inherit
     with:
       repo_context: "<repo-specific>"

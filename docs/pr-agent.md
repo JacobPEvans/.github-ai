@@ -119,7 +119,7 @@ jobs:
     permissions:
       contents: read
       pull-requests: write
-    uses: JacobPEvans/.github-ai/.github/workflows/pr-agent.yml@v1
+    uses: JacobPEvans/.github-ai/.github/workflows/pr-agent.yml@v4
     with:
       improve: true
     secrets:

@@ -6,7 +6,7 @@ Run via `.github/scripts/verification/e2e-test.sh` or manually using the steps b
 ## Prerequisites
 
 - `gh` CLI authenticated with sufficient scopes
-- Every consumer repo pins `ai-workflows` to its floating major tag
+- Every consumer repo pins `ai-workflows` to its floating major tag, except the OIDC merge gate, which keeps a reviewed release SHA
 - Configured: `GH_ACTION_AI_AGENT` and the selected agent's secret
 
 ## Consumer Repos

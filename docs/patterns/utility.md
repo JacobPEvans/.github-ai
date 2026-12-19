@@ -22,7 +22,7 @@ jobs:
         (github.event.action == 'opened' && !github.event.pull_request.draft) ||
         (github.event.action == 'closed' && github.event.pull_request.merged == true)
       )
-    uses: JacobPEvans/.github-ai/.github/workflows/issue-linker.yml@v1
+    uses: JacobPEvans/.github-ai/.github/workflows/issue-linker.yml@v4
     secrets: inherit
 ```
 

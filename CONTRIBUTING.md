@@ -58,7 +58,7 @@ jobs:
         uses: actions/checkout@v6
 
       - name: Checkout ai-workflows scripts
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           repository: JacobPEvans/.github-ai
           ref: ${{ job.workflow_sha }}
@@ -160,7 +160,7 @@ reusable workflows from our own organizations to their floating major tag, which
 - uses: JacobPEvans/.github-ai/.github/workflows/<name>.yml@vN
 ```
 
-Do not pin `@main`, `@develop` or a branch.
+The OIDC merge gate, `_ai-merge-gate-oidc.yml`, keeps a reviewed release SHA. Do not pin `@main`, `@develop` or a branch.
 
 ## Commit Messages
 

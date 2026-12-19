@@ -45,7 +45,7 @@ permissions:
 
 jobs:
   sweep:
-    uses: JacobPEvans/.github-ai/.github/workflows/issue-backlog-sweep.yml@v1
+    uses: JacobPEvans/.github-ai/.github/workflows/issue-backlog-sweep.yml@v4
     # org secrets fails reusable instantiation. zizmor's secrets-inherit audit is a
     # false positive here (this is a first-party reusable), hence the ignore.
     secrets: inherit # zizmor: ignore[secrets-inherit]
