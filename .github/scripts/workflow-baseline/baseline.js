@@ -68,8 +68,8 @@ function violations(file, workflow) {
       .filter(Boolean);
   for (const [id, job] of jobs) {
     if (!isLocal(job)) continue;
-    const callerGroup = (job.concurrency ?? workflow.concurrency)?.group;
-    if (callerGroup && groupsOf(localCallee(job)).includes(callerGroup)) {
+    const calleeGroups = groupsOf(localCallee(job));
+    if ([job.concurrency?.group, workflow.concurrency?.group].some((group) => group && calleeGroups.includes(group))) {
       add(id, 'concurrency', 'caller and called workflow share a concurrency group; the caller is cancelled');
     }
   }

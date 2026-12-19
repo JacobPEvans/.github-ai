@@ -2,8 +2,4 @@ name: Review event
 on:
   pull_request_review:
 jobs:
-  build:
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    steps:
-      - run: echo ok
+  build: {}

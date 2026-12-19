@@ -32,6 +32,10 @@ test('a caller group equal to a job group of the called workflow breaks the rule
   expect(rulesIn(join(fixtures, 'job-group-clash.yml'))).toEqual(['call:concurrency']);
 });
 
+test('a job group does not hide a workflow group that equals the called workflow group', () => {
+  expect(rulesIn(join(fixtures, 'masked-group.yml'))).toEqual(['call:concurrency']);
+});
+
 test('a pull request review workflow is held to the concurrency rule', () => {
   expect(rulesIn(join(fixtures, 'review-event.yml'))).toEqual(['(workflow):concurrency']);
 });
