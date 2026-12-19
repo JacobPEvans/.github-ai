@@ -45,6 +45,26 @@ runs:
       shell: bash
       run: echo "has_override=$HAS_OVERRIDE" >> "$GITHUB_OUTPUT"
 
+    - name: Read the live pull request text
+      id: pr
+      env:
+        GH_TOKEN: ${{ github.token }}
+        PR_API_URL: ${{ github.event.pull_request.url }}
+        EVENT_TITLE: ${{ github.event.pull_request.title }}
+        EVENT_BODY: ${{ github.event.pull_request.body }}
+      shell: bash
+      run: |
+        # A rerun replays the original event, so the payload text can be stale; the API returns the current text.
+        if ! live=$(gh api "$PR_API_URL" --jq '{title: .title, body: (.body // "")}'); then
+          echo "::warning::Could not read the live pull request text; using the event payload."
+          live=$(jq -cn --arg t "$EVENT_TITLE" --arg b "$EVENT_BODY" '{title: $t, body: $b}')
+        fi
+        delim="EOF_$(od -An -N8 -tx1 /dev/urandom | tr -d ' \n')"
+        {
+          printf 'title<<%s\n%s\n%s\n' "$delim" "$(jq -r .title <<<"$live")" "$delim"
+          printf 'body<<%s\n%s\n%s\n' "$delim" "$(jq -r .body <<<"$live")" "$delim"
+        } >> "$GITHUB_OUTPUT"
+
     - name: Request the rubric verdict
       id: verdict
       if: ${{ steps.override.outputs.has_override != 'true' }}
@@ -59,8 +79,8 @@ runs:
         head-sha: ${{ github.event.pull_request.head.sha }}
         max-diff-kb: ${{ inputs.max-diff-kb }}
         max-tokens: ${{ inputs.max-tokens }}
-        pr-title: ${{ github.event.pull_request.title }}
-        pr-body: ${{ github.event.pull_request.body }}
+        pr-title: ${{ steps.pr.outputs.title }}
+        pr-body: ${{ steps.pr.outputs.body }}
 
     - name: Stage the verdict for the gate job
       id: handoff
