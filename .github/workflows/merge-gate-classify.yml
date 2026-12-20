@@ -163,6 +163,8 @@ jobs:
     needs: [triage, gitleaks]
     if: needs.gitleaks.result == 'success' && needs.triage.outputs.trusted == 'true' && needs.triage.outputs.candidate == 'true'
     runs-on: self-hosted
+    # The local decision is optional; only the validated result job authorizes outputs.
+    continue-on-error: true
     timeout-minutes: 1
     permissions:
       contents: read

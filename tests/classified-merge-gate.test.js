@@ -238,3 +238,16 @@ for(const value of ['',undefined,'UNKNOWN']) test(`outer rejects invalid classif
  const n=results();n.classify.outputs.class=value;process.env.RESULTS=JSON.stringify(n);
  await expect(run(step('gate','ready'),{},context)).rejects.toThrow('Invalid classification output');
 });
+test('only the optional local job tolerates execution failures',()=>{
+ expect(classification.jobs.local['continue-on-error']).toBe(true);
+ expect(classification.jobs.local.outputs.class).toBe('${{ steps.decide.outputs.class }}');
+ for(const [name,job] of Object.entries(classification.jobs)) {
+  if(name!=='local') expect(job['continue-on-error']).toBeUndefined();
+ }
+ for(const job of Object.values(workflow.jobs)) expect(job['continue-on-error']).toBeUndefined();
+ expect(classification.jobs.local['timeout-minutes']).toBe(1);
+});
+for(const state of ['success','failure','cancelled','skipped']) for(const output of [undefined,'TRIVIAL\n','UNKNOWN']) test(`optional local ${state} with absent or invalid decision ${JSON.stringify(output)} remains STANDARD`,async()=>{
+ const n=classificationResults();n.local={result:state,outputs:output===undefined?{}:{class:output}};process.env.RESULTS=JSON.stringify(n);
+ expect(await run(step('result','result'),{},context)).toEqual({class:'STANDARD',head:sha,scan_result:'success'});
+});
