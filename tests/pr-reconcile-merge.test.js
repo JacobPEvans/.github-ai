@@ -31,17 +31,27 @@ const promotion = (overrides = {}) => pr({
 
 const releaseCommits = (version) => [{ commit: { message: `chore(develop): release ${version}`, committer: { date: '2026-11-20T00:00:00Z' } } }];
 
-function github(prData, { checks = [green('lint'), green('AI Merge Gate / AI Merge Gate')], statuses = [], live = {}, commits = [], comments = [] } = {}) {
+function github(prData, { checks = [green('lint'), green('AI Merge Gate / AI Merge Gate')], statuses = [], live = {}, commits = [], comments = [], rules = [], protection = {}, statusesError = false } = {}) {
   const gh = createMockGithub();
+  gh.rest.repos.getBranchRules = mock();
+  gh.rest.repos.getBranchProtection = mock().mockResolvedValue({ data: protection });
+  gh.rest.repos.listCommitStatusesForRef = mock();
   gh.rest.pulls.get.mockResolvedValue({ data: prData });
   gh.rest.pulls.merge = mock().mockResolvedValue({});
   gh.rest.pulls.listCommits = mock();
   gh.rest.issues.createComment = mock().mockResolvedValue({});
   gh.rest.repos.getCombinedStatusForRef = mock().mockResolvedValue({ data: { statuses } });
   gh.rest.repos.createCommitStatus = mock().mockResolvedValue({});
-  gh.paginate.mockImplementation(async (fn) => (fn === gh.rest.pulls.listCommits ? commits
+  gh.paginate.mockImplementation(async (fn) => {
+    if (fn === gh.rest.repos.getBranchRules) return rules;
+    if (fn === gh.rest.repos.listCommitStatusesForRef) {
+      if (statusesError) throw new Error('unreadable');
+      return statuses;
+    }
+    return (fn === gh.rest.pulls.listCommits ? commits
     : fn === gh.rest.issues.listComments ? comments
-    : checks));
+    : checks);
+  });
   gh.graphql = mock(async (query) => (query.startsWith('mutation') ? {} : {
     repository: {
       pullRequest: {
@@ -68,6 +78,8 @@ describe('sweep merge', () => {
 
   afterEach(() => {
     delete process.env.MERGE_ENABLED;
+    delete process.env.MERGE_GATE_BOT_ID;
+    delete process.env.MERGE_GATE_STATUS_APP_BOT_IDS;
   });
 
   const reconcileOne = async (gh) => (await run({ github: gh, context: createMockContext(), core }))[0];
@@ -100,6 +112,8 @@ describe('sweep merge', () => {
 
   it('does nothing while MERGE_ENABLED is off', async () => {
     delete process.env.MERGE_ENABLED;
+    delete process.env.MERGE_GATE_BOT_ID;
+    delete process.env.MERGE_GATE_STATUS_APP_BOT_IDS;
     const gh = github(pr());
     const event = await reconcileOne(gh);
     expect(gh.rest.pulls.merge).not.toHaveBeenCalled();
@@ -384,4 +398,158 @@ describe('sweep merge', () => {
     const event = await reconcileOne(gh);
     expect(event.merge).toMatchObject({ outcome: 'merge-error:409', reason: 'api' });
   });
+  describe('classified gate adoption', () => {
+    const gate = 'gate / AI Merge Gate';
+    const required = (context, integration_id = 99) => ({ context, integration_id });
+    const rule = (checks) => [{ type: 'required_status_checks', parameters: { required_status_checks: checks } }];
+    const check = (name, overrides = {}) => ({ ...green(name), id: 10, head_sha: 'head1', app: { id: 99 }, ...overrides });
+    const verdict = (description = 'class=STANDARD', overrides = {}) => ({
+      context: 'merge-gate/classification', state: 'success', id: 20,
+      creator: { id: 42 }, description, created_at: '2026-01-01T00:00:00Z', ...overrides,
+    });
+    const build = (options = {}, data = pr()) => github(data, {
+      rules: rule([required(gate), required('CI / Merge Gate'), required('Plan Gate')]),
+      checks: [check(gate), check('CI / Merge Gate'), check('Plan Gate')],
+      statuses: [verdict()], live: { autoMergeRequest: { enabledAt: 'now' } }, ...options,
+    });
+    beforeEach(() => { process.env.MERGE_GATE_BOT_ID = '42'; });
+
+    for (const classification of ['TRIVIAL', 'STANDARD']) {
+      it(`merges ${classification} at exact head and preserves native auto-merge despite advisory cancellation`, async () => {
+        const gh = build({ statuses: [verdict(`class=${classification}`)], checks: [
+          check(gate), check('CI / Merge Gate'), check('Plan Gate'), check('advisory', { conclusion: 'cancelled' }),
+        ] });
+        expect((await reconcileOne(gh)).merge).toMatchObject({ outcome: 'merged', disarmed: false });
+        expect(gh.rest.pulls.merge.mock.calls[0][0].sha).toBe('head1');
+        expect(gh.paginate.mock.calls.some(([fn, args]) => fn === gh.rest.repos.listCommitStatusesForRef && args.ref === 'head1')).toBe(true);
+        expect(gh.paginate.mock.calls.some(([fn, args]) => fn === gh.rest.repos.getBranchRules && args.branch === 'main')).toBe(true);
+      });
+    }
+    for (const [name, statuses] of [
+      ['risky', [verdict('class=RISKY')]], ['missing', []], ['unknown', [verdict('class=UNKNOWN')]],
+      ['wrong creator', [verdict('class=TRIVIAL', { creator: { id: 43 } })]],
+      ['failed', [verdict('class=STANDARD', { state: 'failure' })]],
+      ['pending', [verdict('class=STANDARD', { state: 'pending' })]],
+      ['superseded', [verdict(), verdict('class=RISKY', { id: 21 })]],
+      ['spoof after trusted', [verdict(), verdict('class=TRIVIAL', { id: 21, creator: { id: 43 } })]],
+      ['extra description', [verdict('class=STANDARD extra')]],
+    ]) {
+      it(`blocks and disarms ${name} classification`, async () => {
+        const gh = build({ statuses });
+        expect((await reconcileOne(gh)).merge).toMatchObject({ outcome: 'merge-skip', reason: 'classification-untrusted-or-held', disarmed: true });
+        expect(gh.rest.pulls.merge).not.toHaveBeenCalled();
+      });
+    }
+    it('fails closed without configured identity or readable statuses', async () => {
+      delete process.env.MERGE_GATE_BOT_ID;
+    delete process.env.MERGE_GATE_STATUS_APP_BOT_IDS;
+      expect((await reconcileOne(build())).merge.reason).toBe('classification-untrusted-or-held');
+      process.env.MERGE_GATE_BOT_ID = '42';
+      expect((await reconcileOne(build({ statusesError: true }))).merge.reason).toBe('classification-unreadable');
+    });
+    for (const overrides of [
+      { conclusion: 'failure' }, { conclusion: 'cancelled' }, { conclusion: 'skipped' }, { conclusion: 'neutral' },
+      { conclusion: 'unknown' }, { status: 'in_progress', conclusion: null }, { head_sha: 'old' }, { app: { id: 100 } },
+    ]) {
+      it(`blocks required check ${JSON.stringify(overrides)}`, async () => {
+        const gh = build({ checks: [check(gate), check('CI / Merge Gate'), check('Plan Gate', overrides)] });
+        expect((await reconcileOne(gh)).merge.outcome).toBe('merge-skip');
+        expect(gh.rest.pulls.merge).not.toHaveBeenCalled();
+      });
+    }
+    it('blocks missing plan gate and latest required failure', async () => {
+      expect((await reconcileOne(build({ checks: [check(gate), check('CI / Merge Gate')] }))).merge.reason).toBe('required-missing:Plan Gate');
+      expect((await reconcileOne(build({ checks: [check(gate), check('CI / Merge Gate'), check('Plan Gate'), check('Plan Gate', { id: 11, conclusion: 'failure' })] }))).merge.reason).toBe('required-check:Plan Gate');
+    });
+    it('includes classic required contexts for adopters and fails closed when classic rules are unreadable', async () => {
+      const gh = build({ protection: { required_status_checks: { contexts: ['external'] } } });
+      expect((await reconcileOne(gh)).merge.reason).toBe('required-missing:external');
+      const denied = build();
+      denied.rest.repos.getBranchProtection.mockRejectedValue({ status: 403 });
+      expect((await reconcileOne(denied)).merge.reason).toBe('required-rules-unreadable');
+      expect(denied.rest.pulls.merge).not.toHaveBeenCalled();
+      const absent = build();
+      absent.rest.repos.getBranchProtection.mockRejectedValue({ status: 404 });
+      expect((await reconcileOne(absent)).merge.outcome).toBe('merged');
+    });
+    it('blocks required pending status and accepts a successful unpinned status', async () => {
+      const options = { protection: { required_status_checks: { contexts: ['external'] } } };
+      expect((await reconcileOne(build({ ...options, statuses: [verdict(), { context: 'external', state: 'pending' }] }))).merge.reason).toBe('required-status:external');
+      expect((await reconcileOne(build({ ...options, statuses: [verdict(), { context: 'external', state: 'success' }] }))).merge.outcome).toBe('merged');
+    });
+    it('keeps non-adopter behavior and does not read classic protection', async () => {
+      const gh = build({ rules: rule([required('AI Merge Gate / AI Merge Gate')]), statuses: [] });
+      expect((await reconcileOne(gh)).merge).toMatchObject({ outcome: 'merged', disarmed: true });
+      expect(gh.rest.repos.getBranchProtection).not.toHaveBeenCalled();
+    });
+    it('fails closed on unreadable active rules', async () => {
+      const gh = build();
+      gh.paginate.mockRejectedValue(new Error('denied'));
+      expect((await reconcileOne(gh)).merge.reason).toBe('required-rules-unreadable');
+      expect(gh.rest.pulls.merge).not.toHaveBeenCalled();
+    });
+    it('disarms adopted holds and retains sandbox restrictions', async () => {
+      expect((await reconcileOne(build({}, pr({ labels: [{ name: 'merge-hold' }] })))).merge).toMatchObject({ outcome: 'merge-skip', disarmed: true });
+      expect((await reconcileOne(build({}, pr({ user: { login: 'jacobs-agent-smith[bot]', type: 'Bot' } })))).merge.reason).toBe('sandbox-author');
+    });
+    it('disarms major promotions and retains the existing foreign-source exclusion', async () => {
+      const promoted = build({ commits: releaseCommits('3.0.0') }, promotion());
+      expect((await reconcileOne(promoted)).merge).toMatchObject({ reason: 'major-release', disarmed: true });
+      const foreign = build({}, pr({ head: { ref: 'fix/x', sha: 'head1', repo: { full_name: 'other/repo' } } }));
+      expect((await reconcileOne(foreign)).merge).toBeUndefined();
+      expect(foreign.rest.pulls.merge).not.toHaveBeenCalled();
+    });
+    it('retains exact-head and review holds for adopters', async () => {
+      for (const [live, reason] of [
+        [{ headRefOid: 'head2' }, 'head-moved'],
+        [{ reviewDecision: 'CHANGES_REQUESTED' }, 'changes-requested'],
+        [{ reviewThreads: { nodes: [{ isResolved: false }] } }, 'unresolved-threads'],
+      ]) {
+        const gh = build({ live: { autoMergeRequest: { enabledAt: 'now' }, ...live } });
+        expect((await reconcileOne(gh)).merge).toMatchObject({ reason, disarmed: true });
+        expect(gh.rest.pulls.merge).not.toHaveBeenCalled();
+      }
+    });
+
+    describe('pinned native commit status', () => {
+      const native = (overrides = {}) => ({ context: 'Terrakube Plan', id: 30, state: 'success', creator: { id: 51 }, ...overrides });
+      const withNative = (statuses = [native()]) => build({
+        rules: rule([required(gate), required('CI / Merge Gate'), required('Terrakube Plan', 101)]),
+        statuses: [verdict(), ...statuses],
+      });
+      for (const mapping of ['{"101":51}', '{"101":"51"}']) {
+        it(`accepts the configured App-to-bot mapping ${mapping}`, async () => {
+          process.env.MERGE_GATE_STATUS_APP_BOT_IDS = mapping;
+          const gh = withNative();
+          expect((await reconcileOne(gh)).merge.outcome).toBe('merged');
+          expect(gh.rest.pulls.merge).toHaveBeenCalledTimes(1);
+        });
+      }
+      for (const mapping of ['', '{}', '{bad', 'null', '[]', '"101"', '{"101":52}', '{"102":51}',
+        '{"101":true}', '{"101":""}', '{"101":0}', '{"101":51,"bad":52}']) {
+        it(`blocks a missing, wrong, or malformed status mapping ${mapping}`, async () => {
+          process.env.MERGE_GATE_STATUS_APP_BOT_IDS = mapping;
+          const gh = withNative();
+          expect((await reconcileOne(gh)).merge.reason).toBe('required-missing:Terrakube Plan');
+          expect(gh.rest.pulls.merge).not.toHaveBeenCalled();
+        });
+      }
+      it('uses only the latest status and rejects wrong creators and non-success states', async () => {
+        process.env.MERGE_GATE_STATUS_APP_BOT_IDS = '{"101":51}';
+        for (const overrides of [{ creator: { id: 52 } }, { creator: undefined }, { state: 'failure' }, { state: 'pending' }, { state: 'unknown' }]) {
+          const gh = withNative([native(), native({ id: 31, ...overrides })]);
+          expect((await reconcileOne(gh)).merge.outcome).toBe('merge-skip');
+          expect(gh.rest.pulls.merge).not.toHaveBeenCalled();
+        }
+      });
+      it('preserves Check Run App verification without a status mapping', async () => {
+        process.env.MERGE_GATE_STATUS_APP_BOT_IDS = '{bad';
+        expect((await reconcileOne(build())).merge.outcome).toBe('merged');
+        const gh = build({ checks: [check(gate), check('CI / Merge Gate'), check('Plan Gate', { app: { id: 101 } })] });
+        expect((await reconcileOne(gh)).merge.reason).toBe('required-missing:Plan Gate');
+      });
+    });
+
+  });
+
 });

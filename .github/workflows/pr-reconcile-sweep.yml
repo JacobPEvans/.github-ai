@@ -96,6 +96,8 @@ jobs:
           FIXER_VERSION: ${{ steps.fixer.outputs.sha }}
           CI_FIX_SKIP_CHECKS: ${{ vars.PR_RECONCILE_CI_FIX_SKIP_CHECKS }}
           MERGE_ENABLED: ${{ vars.PR_RECONCILE_MERGE }}
+          MERGE_GATE_BOT_ID: ${{ vars.MERGE_GATE_BOT_ID }}
+          MERGE_GATE_STATUS_APP_BOT_IDS: ${{ vars.MERGE_GATE_STATUS_APP_BOT_IDS }}
           PR_RECONCILE_EXCLUDE_REPOS: ${{ secrets.PR_RECONCILE_EXCLUDE_REPOS }}
         with:
           script: |

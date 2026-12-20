@@ -1,5 +1,7 @@
 // pr-reconcile merge: merge a bot pull request that is green at its exact head.
 //
+// Repositories adopting the exact classified gate use their active required checks and trusted head classification.
+// Other repositories retain the legacy all-checks-green policy below.
 // Native auto-merge and merge queues key on required checks only, so they merge past red optional review checks.
 // This path merges only when every check run and commit status at the head is complete and green, the AI Merge Gate
 // check succeeded at that head (a Renovate, release-please or promotion pull request with no AI gate run uses the
@@ -161,28 +163,127 @@ function checksBlocker(allRuns, statuses, pr) {
   return '';
 }
 
+// Adoption comes only from active rules on the live base branch, never PR labels.
+const CLASSIFIED_GATE = 'gate / AI Merge Gate';
+const CLASSIFICATION = 'merge-gate/classification';
+async function requiredChecks(github, owner, repo, branch) {
+  const rules = await github.paginate(github.rest.repos.getBranchRules, { owner, repo, branch, per_page: 100 });
+  const checks = rules.filter((rule) => rule.type === 'required_status_checks')
+    .flatMap((rule) => rule.parameters.required_status_checks);
+  if (!checks.some((check) => check.context === CLASSIFIED_GATE)) return { adopted: false, checks: [] };
+  // Classic protection can add requirements independently of repository/organization rulesets.
+  let protection;
+  try {
+    ({ data: protection } = await github.rest.repos.getBranchProtection({ owner, repo, branch }));
+  } catch (error) {
+    if (error.status !== 404) return { adopted: true, checks: [], unreadable: true };
+  }
+  const classic = protection?.required_status_checks;
+  for (const check of classic?.checks || []) checks.push({ context: check.context, integration_id: check.app_id });
+  for (const context of classic?.contexts || []) {
+    if (!(classic.checks || []).some((check) => check.context === context)) checks.push({ context });
+  }
+  return { adopted: true, checks };
+}
+
+function latest(items) {
+  return [...items].sort((a, b) => (b.id ?? 0) - (a.id ?? 0)
+    || Date.parse(b.created_at || 0) - Date.parse(a.created_at || 0))[0];
+}
+
+function classificationBlocker(statuses) {
+  const verdict = latest(statuses.filter((status) => status.context === CLASSIFICATION));
+  const botId = process.env.MERGE_GATE_BOT_ID || '';
+  if (!/^[1-9]\d*$/.test(botId) || !verdict || String(verdict.creator?.id) !== botId
+    || verdict.state !== 'success' || !/^class=(TRIVIAL|STANDARD)$/.test(verdict.description || '')) {
+    return 'classification-untrusted-or-held';
+  }
+  return '';
+}
+
+// Status payloads identify their bot user, so operators explicitly bind App IDs to immutable bot IDs.
+function statusAppBotIds() {
+  try {
+    const mapping = JSON.parse(process.env.MERGE_GATE_STATUS_APP_BOT_IDS || '{}');
+    const numericId = (id) => /^[1-9]\d*$/.test(String(id))
+      && (typeof id === 'string' || (typeof id === 'number' && Number.isSafeInteger(id)));
+    if (!mapping || Array.isArray(mapping) || typeof mapping !== 'object'
+      || !Object.entries(mapping).every(([app, bot]) => numericId(app) && numericId(bot))) return {};
+    return mapping;
+  } catch {
+    return {};
+  }
+}
+
+function requiredBlocker(required, runs, statuses, sha) {
+  const appBotIds = statusAppBotIds();
+  for (const check of required) {
+    const source = check.integration_id;
+    const pinned = source != null && source !== -1;
+    const run = latest(runs.filter((item) => item.name === check.context && item.head_sha === sha
+      && (!pinned || item.app?.id === source)));
+    const candidate = latest(statuses.filter((item) => item.context === check.context));
+    const status = candidate && (!pinned || (appBotIds[source] != null
+      && String(candidate.creator?.id) === String(appBotIds[source]))) ? candidate : undefined;
+    if (!run && !status) return `required-missing:${check.context}`;
+    if (run && (run.status !== 'completed' || run.conclusion !== 'success')) return `required-check:${check.context}`;
+    if (status && status.state !== 'success') return `required-status:${check.context}`;
+  }
+  return '';
+}
+
 async function tryMerge({ github, owner, repo, pr, held, statuses }) {
   const blocker = staticBlocker(pr, held);
   if (blocker === 'not-bot') return { outcome: 'merge-skip', reason: blocker };
   const { repository } = await github.graphql(PR_QUERY, { owner, repo, number: pr.number });
   const live = repository.pullRequest;
+  let adoption;
+  let adoptionError = false;
+  try {
+    adoption = await requiredChecks(github, owner, repo, pr.base.ref);
+    adoptionError = Boolean(adoption.unreadable);
+  } catch {
+    adoptionError = true;
+  }
+  let classification = '';
+  let currentStatuses = statuses;
+  if (adoption?.adopted) {
+    try {
+      currentStatuses = await github.paginate(github.rest.repos.listCommitStatusesForRef, {
+        owner, repo, ref: pr.head.sha, per_page: 100,
+      });
+      classification = classificationBlocker(currentStatuses);
+    } catch {
+      classification = 'classification-unreadable';
+    }
+  }
   let disarmed = false;
-  if (live.autoMergeRequest && !pr.head.ref.startsWith(RELEASE_PLEASE) && !promotion(pr)) {
+  const disarm = async () => {
+    if (!live.autoMergeRequest || disarmed) return;
     await github.graphql('mutation($id: ID!) { disablePullRequestAutoMerge(input: {pullRequestId: $id}) { clientMutationId } }', { id: live.id });
     disarmed = true;
-  }
+  };
+  const legacyDisarm = !pr.head.ref.startsWith(RELEASE_PLEASE) && !promotion(pr);
+  const adoptedDisarm = blocker || adoptionError || classification || live.headRefOid !== pr.head.sha
+    || live.reviewDecision === 'CHANGES_REQUESTED' || live.reviewThreads.nodes.some((thread) => !thread.isResolved);
+  if (adoption?.adopted ? adoptedDisarm : legacyDisarm) await disarm();
   const skip = (reason) => ({ outcome: 'merge-skip', reason, disarmed });
   if (blocker) return skip(blocker);
+  if (adoptionError) return skip('required-rules-unreadable');
+  if (classification) return skip(classification);
   if (live.headRefOid !== pr.head.sha) return skip('head-moved');
   // A major release never merges on this path; say so on the pull request and stop.
   if (promotion(pr) && await promotionMajor(github, owner, repo, pr)) {
+    if (adoption.adopted) await disarm();
     await noteMajorPromotion(github, owner, repo, pr);
     return skip('major-release');
   }
   if (live.reviewDecision === 'CHANGES_REQUESTED') return skip('changes-requested');
   if (live.reviewThreads.nodes.some((thread) => !thread.isResolved)) return skip('unresolved-threads');
   const runs = await github.paginate(github.rest.checks.listForRef, { owner, repo, ref: pr.head.sha, per_page: 100 });
-  const checks = checksBlocker(runs, statuses, pr);
+  const checks = adoption.adopted
+    ? requiredBlocker(adoption.checks, runs, currentStatuses, pr.head.sha)
+    : checksBlocker(runs, statuses, pr);
   // gateAbsent: no AI gate run exists at this head, so the caller may refresh the head to start one.
   if (checks === 'no-gate-success' && !runs.some((check) => GATE_CHECK.test(check.name))) return { ...skip(checks), gateAbsent: true };
   if (checks) return skip(checks);
