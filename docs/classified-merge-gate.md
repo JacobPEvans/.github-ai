@@ -16,6 +16,16 @@ Resolve App bot IDs independently before configuring them. PR text and labels
 cannot establish an author's identity. Keep caller configuration on a protected
 branch; do not derive these inputs from the PR body or other PR-controlled data.
 
+The outer workflow calls `merge-gate-classify.yml`, then runs the STANDARD
+verdict and policy reviews in parallel before its terminal gate. Classification
+contains independent triage and Gitleaks jobs, the bounded local decision, and
+a result job that requires successful triage and scanning. Each workflow stays
+within three job dependency levels. Only the class, exact head, and verified
+scan result cross the reusable-workflow boundary; failed or missing scan results
+cannot authorize publication. The local router role must authorize the
+classification workflow; the dedicated reviewer token remains confined to
+`merge-gate.yml` and its existing protected workflow identities.
+
 The workflow applies these classes:
 
 - **RISKY:** protected paths from `hold-class.json`, including previous names;

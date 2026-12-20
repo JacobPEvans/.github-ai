@@ -38,7 +38,8 @@ test('finds the reusable workflows whose daily-limit check needs actions: read',
 // OpenBao roles bind verdict.yml and policy-gate.yml. The OIDC gate entry grants
 // id-token only to the jobs that call policy-gate.yml.
 const OIDC_REUSABLES = {
-  'merge-gate.yml': ['local', 'verdict', 'policy', 'gate'],
+  'merge-gate.yml': ['classify', 'verdict', 'policy', 'gate'],
+  'merge-gate-classify.yml': ['local'],
   'dogfood-policy-gate.yml': ['strict-policy-gate'],
   'suite-ci.yml': ['ci-fix'],
   'verdict.yml': ['verdict'],
