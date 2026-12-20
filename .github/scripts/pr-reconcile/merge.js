@@ -92,6 +92,7 @@ function staticBlocker(pr, held) {
   if (pr.head.ref.startsWith('agent/zcode/')) return 'zcode-branch';
   if (/^(?:openhands\/|vikunja-|zcode\/|qwen\/|agent\/)/.test(pr.head.ref)) return 'agent-branch';
   if (CODING_AGENT_AUTHORS.includes(pr.user && pr.user.login)) return 'agent-author';
+  if (!pr.user || pr.user.type !== 'Bot') return 'not-bot';
   // Renovate merges its lock file maintenance itself inside its own schedule, after the update has soaked.
   if (/^renovate\/(.+-)?lock-file-maintenance$/.test(pr.head.ref)) return 'renovate-soak';
   // Promotions come only from promote/<version>; a develop-to-main pull request waits.
@@ -163,6 +164,7 @@ function checksBlocker(allRuns, statuses, pr) {
 
 async function tryMerge({ github, owner, repo, pr, held, statuses }) {
   const blocker = staticBlocker(pr, held);
+  if (blocker === 'not-bot') return { outcome: 'merge-skip', reason: blocker };
   const { repository } = await github.graphql(PR_QUERY, { owner, repo, number: pr.number });
   const live = repository.pullRequest;
   let disarmed = false;

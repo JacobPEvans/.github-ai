@@ -92,11 +92,18 @@ describe('sweep merge', () => {
     expect(core.summary.addRaw.mock.calls[0][0]).toContain('| test-owner/test-repo#7 | merged | - | no |');
   });
 
-  it('merges an approved human pull request when it is otherwise eligible', async () => {
+  it('skips a human pull request as not-bot even when it is otherwise eligible', async () => {
     const gh = github(pr({ user: { login: 'a-person', type: 'User' } }), { live: { reviewDecision: 'APPROVED' } });
     const event = await reconcileOne(gh);
+    expect(gh.rest.pulls.merge).not.toHaveBeenCalled();
+    expect(event.merge).toMatchObject({ outcome: 'merge-skip', reason: 'not-bot' });
+  });
+
+  it('merges an eligible Renovate bot pull request on a normal branch', async () => {
+    const gh = github(pr({ user: { login: 'renovate[bot]', type: 'Bot' } }));
+    const event = await reconcileOne(gh);
     expect(gh.rest.pulls.merge).toHaveBeenCalledWith({ owner: 'test-owner', repo: 'test-repo', pull_number: 7, sha: 'head1', merge_method: 'squash' });
-    expect(event.merge.outcome).toBe('merged');
+    expect(event.merge).toEqual({ outcome: 'merged', reason: '', disarmed: false });
   });
 
   it('uses a merge commit into main on a git-flow repository', async () => {
