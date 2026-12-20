@@ -251,3 +251,17 @@ for(const state of ['success','failure','cancelled','skipped']) for(const output
  const n=classificationResults();n.local={result:state,outputs:output===undefined?{}:{class:output}};process.env.RESULTS=JSON.stringify(n);
  expect(await run(step('result','result'),{},context)).toEqual({class:'STANDARD',head:sha,scan_result:'success'});
 });
+test('strict policy call edges forward only their explicit three-secret contract',()=>{
+ const expected={
+  LLM_ROUTER_BASE_URL:'${{ secrets.LLM_ROUTER_BASE_URL }}',
+  LLM_ROUTER_API_KEY:'${{ secrets.LLM_ROUTER_API_KEY }}',
+  NTFY_BASE_URL:'${{ secrets.NTFY_BASE_URL }}',
+ };
+ const wrapper=Bun.YAML.parse(readFileSync('.github/workflows/dogfood-policy-gate.yml','utf8'));
+ expect(workflow.jobs.policy.secrets).toEqual(expected);
+ expect(wrapper.jobs['strict-policy-gate'].secrets).toEqual(expected);
+ expect(wrapper.jobs['strict-policy-gate'].permissions['id-token']).toBe('write');
+ expect(wrapper.jobs['policy-gate'].secrets).toEqual({...expected,GH_APP_CLAUDE_BOT_PRIVATE_KEY:'${{ secrets.GH_APP_CLAUDE_BOT_PRIVATE_KEY }}'});
+ expect(wrapper.on.workflow_call.secrets.GH_APP_CLAUDE_BOT_PRIVATE_KEY.required).toBe(false);
+ expect(wrapper.on.pull_request.types).toEqual(['opened','synchronize','reopened','ready_for_review']);
+});
