@@ -7,6 +7,7 @@ const fixture = JSON.parse(readFileSync(join(__dirname, 'fixtures', 'ai-merge-ga
 const workflow = (name) => Bun.YAML.parse(readFileSync(join('.github', 'workflows', name), 'utf8'));
 const frontdoor = workflow('ai-merge-gate.yml');
 const gate = workflow('_ai-merge-gate.yml');
+const guardedRunner = "${{ (!github.event.pull_request || github.event.pull_request.head.repo.full_name == github.repository) && inputs.runner_label || 'ubuntu-26.04' }}";
 const ignoredCondition = "((github.event.action == 'labeled' || github.event.action == 'unlabeled') && !contains(fromJSON('[\"policy-gate-override\",\"leak-review-override\",\"security-review-override\",\"semantic-review-override\",\"code-review-override\"]'), github.event.label.name))";
 const overrideLabels = [
   'policy-gate-override', 'leak-review-override', 'security-review-override',
@@ -19,15 +20,17 @@ function ignoredConditionIn(text) {
   return start === -1 || end === -1 ? '' : text.slice(start, end + 'github.event.label.name))'.length);
 }
 
-test('the OIDC entry is the same graph with id-token: write on each review job only', () => {
+test('the OIDC entry is the same graph with id-token: write and the fork runner guard on review jobs', () => {
   const oidc = workflow('_ai-merge-gate-oidc.yml');
   const reviews = ['leak', 'security', 'semantic', 'code'];
   for (const job of reviews) {
     expect(gate.jobs[job].permissions).toEqual({ contents: 'read', 'pull-requests': 'write' });
     expect(oidc.jobs[job].permissions).toEqual({ contents: 'read', 'id-token': 'write', 'pull-requests': 'write' });
+    expect(oidc.jobs[job].with.runner_label).toBe(guardedRunner);
   }
   const withoutIdToken = structuredClone(oidc.jobs);
   for (const job of reviews) delete withoutIdToken[job].permissions['id-token'];
+  for (const job of reviews) withoutIdToken[job].with.runner_label = '${{ inputs.runner_label }}';
   for (const job of ['gitleaks', 'router', 'gate']) {
     expect(withoutIdToken[job]['runs-on']).toBe('ubuntu-26.04');
     withoutIdToken[job]['runs-on'] = gate.jobs[job]['runs-on'];
@@ -100,7 +103,7 @@ test('the OIDC entry defaults hosted jobs to Ubuntu 26.04 and forwards runner ov
     expect(oidc.jobs[job]['runs-on']).toBe('ubuntu-26.04');
   }
   for (const job of ['leak', 'security', 'semantic', 'code']) {
-    expect(oidc.jobs[job].with.runner_label).toBe('$' + '{{ inputs.runner_label }}');
+    expect(oidc.jobs[job].with.runner_label).toBe(guardedRunner);
   }
 
   const source = readFileSync(join('.github', 'workflows', '_ai-merge-gate-oidc.yml'), 'utf8');
