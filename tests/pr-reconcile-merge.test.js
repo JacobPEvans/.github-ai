@@ -99,6 +99,16 @@ describe('sweep merge', () => {
     expect(event.merge).toMatchObject({ outcome: 'merge-skip', reason: 'not-bot' });
   });
 
+  it('skips a Claude coding-agent pull request on a normal branch as an agent author', async () => {
+    const gh = github(pr({
+      head: { ref: 'fix/ordinary', sha: 'head1', repo: { full_name: 'test-owner/test-repo' } },
+      user: { login: 'jacobpevans-claude[bot]', type: 'Bot' },
+    }));
+    const event = await reconcileOne(gh);
+    expect(gh.rest.pulls.merge).not.toHaveBeenCalled();
+    expect(event.merge).toMatchObject({ outcome: 'merge-skip', reason: 'agent-author' });
+  });
+
   it('merges an eligible Renovate bot pull request on a normal branch', async () => {
     const gh = github(pr({ user: { login: 'renovate[bot]', type: 'Bot' } }));
     const event = await reconcileOne(gh);
@@ -185,9 +195,10 @@ describe('sweep merge', () => {
   it('merges a release-please pull request but never a major release', async () => {
     const head = { ref: 'release-please--branches--develop', sha: 'head1', repo: { full_name: 'test-owner/test-repo' } };
     const base = { ref: 'develop', repo: { full_name: 'test-owner/test-repo', default_branch: 'develop' } };
-    const minor = github(pr({ head, base, title: 'chore(develop): release 2.17.0' }));
+    const user = { login: 'jacobpevans-release-please[bot]', type: 'Bot' };
+    const minor = github(pr({ head, base, user, title: 'chore(develop): release 2.17.0' }));
     expect((await reconcileOne(minor)).merge.outcome).toBe('merged');
-    const major = github(pr({ head, base, title: 'chore(develop): release 3.0.0' }));
+    const major = github(pr({ head, base, user, title: 'chore(develop): release 3.0.0' }));
     expect((await reconcileOne(major)).merge.reason).toBe('major-release');
   });
 
