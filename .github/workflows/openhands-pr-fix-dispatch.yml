@@ -1,5 +1,5 @@
-name: OpenHands PR Fix (any repository)
-# One entry for every repository: start it with the target repository and pull request number.
+name: OpenHands PR Fix (central dispatch)
+# Retain dispatch inputs while directing callers to the target repository.
 on:
   workflow_dispatch:
     inputs:
@@ -22,17 +22,10 @@ on:
 permissions: {}
 jobs:
   fix:
-    uses: ./.github/workflows/openhands-pr-fix.yml
-    permissions:
-      contents: read
-      id-token: write
-    with:
-      repository: ${{ inputs.repository }}
-      pr: ${{ fromJSON(inputs.pr) }}
-      manual: true
-      time_limit_minutes: ${{ fromJSON(inputs.time_limit_minutes || '0') }}
-      model: ${{ inputs.model || 'review-local' }}
-    secrets:
-      LLM_ROUTER_BASE_URL: ${{ secrets.LLM_ROUTER_BASE_URL }}
-      LLM_ROUTER_API_KEY: ${{ secrets.LLM_ROUTER_API_KEY }}
-      OPENBAO_ADDR: ${{ secrets.OPENBAO_ADDR }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 1
+    steps:
+      - name: Use the target repository repair workflow
+        run: |
+          echo "::error::Central repair dispatch is disabled. Run the repair workflow from the Actions tab in the target repository."
+          exit 1

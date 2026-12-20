@@ -42,20 +42,31 @@ test('the target repository is resolved and validated before credentials', () =>
   expect(text).not.toContain('${{');
 });
 
-test('the central dispatch workflow forwards one target to the reusable fixer', () => {
+test('central dispatch retains all inputs and fails with target-repository guidance without credentials', () => {
   const trigger = dispatchWorkflow.on ?? dispatchWorkflow[true];
   const job = dispatchWorkflow.jobs.fix;
-
-  expect(Object.keys(dispatchWorkflow.jobs)).toEqual(['fix']);
-  expect(trigger.workflow_dispatch.inputs.repository).toMatchObject({ type: 'string', required: true });
-  expect(job.uses).toBe('./.github/workflows/openhands-pr-fix.yml');
-  expect(job.with).toMatchObject({
-    repository: '${{ inputs.repository }}',
-    pr: '${{ fromJSON(inputs.pr) }}',
-    manual: true,
+  expect(Object.keys(trigger)).toEqual(['workflow_dispatch']);
+  expect(trigger.workflow_dispatch.inputs).toEqual({
+    repository: { description: 'Target repository as owner/name', type: 'string', required: true },
+    pr: { description: 'Pull request number to fix', type: 'number', required: true },
+    time_limit_minutes: { description: 'Agent time limit in minutes (0 uses the default)', type: 'number', default: 0 },
+    model: { description: 'Router role the agent uses', type: 'string', default: 'review-local' },
   });
-  expect(Object.keys(job.secrets)).toEqual(['LLM_ROUTER_BASE_URL', 'LLM_ROUTER_API_KEY', 'OPENBAO_ADDR']);
-  expect(Object.keys(job.secrets).some((name) => name.startsWith('GH_APP_'))).toBe(false);
+  expect(dispatchWorkflow.permissions).toEqual({});
+  expect(Object.keys(dispatchWorkflow.jobs)).toEqual(['fix']);
+  expect(Object.keys(job)).toEqual(['runs-on', 'timeout-minutes', 'steps']);
+  expect(job['runs-on']).toBe('ubuntu-latest');
+  expect(job['timeout-minutes']).toBe(1);
+  expect(job.steps).toHaveLength(1);
+  expect(Object.keys(job.steps[0])).toEqual(['name', 'run']);
+  expect(JSON.stringify(dispatchWorkflow)).not.toContain('secrets.');
+  expect(JSON.stringify(dispatchWorkflow)).not.toContain('id-token');
+  const result = Bun.spawnSync(['bash', '-e', '-c', job.steps[0].run]);
+  expect(result.exitCode).toBe(1);
+  expect(Buffer.from(result.stdout).toString()).toBe(
+    '::error::Central repair dispatch is disabled. Run the repair workflow from the Actions tab in the target repository.\n',
+  );
+  expect(Buffer.from(result.stderr).toString()).toBe('');
 });
 
 test('the pull request number is resolved once before checkout and reused by later steps', () => {
