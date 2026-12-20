@@ -77,7 +77,7 @@ describe('run-ai-agent prepare validation', () => {
     const actionDir = join(import.meta.dir, '../.github/actions/run-ai-agent');
     const action = readFileSync(join(actionDir, 'action.yml'), 'utf8');
     const openhands = readFileSync(join(actionDir, 'openhands/action.yml'), 'utf8');
-    const openhandsPrFix = Bun.YAML.parse(readFileSync(join(import.meta.dir, '../.github/workflows/openhands-pr-fix.yml'), 'utf8'));
+    const openhandsPrFix = Bun.YAML.parse(readFileSync(join(import.meta.dir, '../.github/workflows/openhands-pr-fix-scoped.yml'), 'utf8'));
 
     expect(action).toContain("if: steps.prepare.outputs.effective-agent == 'openhands'\n      uses: ./.ai-workflows/.github/actions/run-ai-agent/openhands");
     expect(action).toContain("if: steps.prepare.outputs.effective-agent == 'codex'");
@@ -108,7 +108,7 @@ describe('run-ai-agent prepare validation', () => {
       expect(text).toContain("vars.GH_ACTION_AI_AGENT || 'openhands'");
       expect(text).not.toContain("vars.GH_ACTION_AI_AGENT || 'claude'");
     }
-    const openhandsPrFix = Bun.YAML.parse(readFileSync(join(workflows, 'openhands-pr-fix.yml'), 'utf8'));
+    const openhandsPrFix = Bun.YAML.parse(readFileSync(join(workflows, 'openhands-pr-fix-scoped.yml'), 'utf8'));
     const openhandsStep = openhandsPrFix.jobs['openhands-pr-fix'].steps.find((step) => step.uses === './.ai-workflows/.github/actions/run-ai-agent');
     expect(openhandsStep.with.agent).toBe('openhands');
   });
@@ -176,7 +176,7 @@ describe('agent job token scope', () => {
     }
   });
 
-  // The PR fixer scopes its credential minting to its first three setup steps; other agent jobs keep credentials separate.
+  // The PR fixer scopes its credential minting to its credential setup steps; other agent jobs keep credentials separate.
   it('keeps credentials out of agent jobs except the scoped PR-fixer mint', () => {
     const forbidden = /GH_APP_CLAUDE_BOT_PRIVATE_KEY|claude_bot_private_key|mint-check-token|create-github-app-token|github\/token|\b(?:openhands-write|claude-write|gate-checks|openhands-workflows|pr-reconcile)/;
     const dir = join(import.meta.dir, '../.github/workflows');
@@ -187,13 +187,15 @@ describe('agent job token scope', () => {
         const runsAgent = (job.steps || []).some((step) => /\.github\/actions\/run-ai-agent$/.test(step.uses || ''));
         if (!runsAgent) continue;
         let checkedJob = job;
-        if (file === 'openhands-pr-fix.yml' && name === 'openhands-pr-fix') {
+        if (file === 'openhands-pr-fix-scoped.yml' && name === 'openhands-pr-fix') {
           expect(Object.keys(job.env || {})).toEqual(['APP_KEY_CONFIGURED']);
           expect(job.env.APP_KEY_CONFIGURED).toBe("${{ secrets.GH_APP_CLAUDE_BOT_PRIVATE_KEY != '' }}");
-          expect(job.steps.slice(0, 5).map((step) => step.id)).toEqual(['scripts', 'target', 'app-token', 'oidc-role', 'oidc-token']);
+          expect(job.steps.slice(0, 7).map((step) => step.id)).toEqual(['scripts', 'target', 'app-token', 'app-verify', 'oidc-role', 'oidc-login', 'oidc-token']);
           expect(job.steps[2].if).toBe("env.APP_KEY_CONFIGURED == 'true'");
-          expect(job.steps[3].if).toBe("env.APP_KEY_CONFIGURED != 'true'");
+          expect(job.steps[3].if).toBe("env.APP_KEY_CONFIGURED == 'true' && steps.app-token.outcome == 'success'");
           expect(job.steps[4].if).toBe("env.APP_KEY_CONFIGURED != 'true'");
+          expect(job.steps[5].if).toBe("env.APP_KEY_CONFIGURED != 'true'");
+          expect(job.steps[6].if).toBe("env.APP_KEY_CONFIGURED != 'true' && steps.oidc-login.outcome == 'success'");
           const bootstrap = job.steps.find((step) => step.id === 'scripts');
           const targetCheckoutIndex = job.steps.findIndex((step) => step.uses?.startsWith('actions/checkout@') && step.with?.repository === '${{ steps.target.outputs.repository }}');
           const scriptsAfterTarget = job.steps.find((step) => step.id === 'scripts-after-target');
@@ -206,7 +208,7 @@ describe('agent job token scope', () => {
           expect(targetCheckoutIndex).toBeLessThan(job.steps.indexOf(scriptsAfterTarget));
           expect(job.steps.indexOf(scriptsAfterTarget)).toBeLessThan(precheckIndex);
           const { env: _env, steps, ...jobWithoutEnv } = job;
-          const mintSteps = ['app-token', 'oidc-role', 'oidc-token', 'app-token-final', 'oidc-token-final'];
+          const mintSteps = ['app-token', 'oidc-role', 'oidc-login', 'oidc-token', 'app-token-final', 'oidc-login-final', 'oidc-token-final'];
           checkedJob = { ...jobWithoutEnv, steps: steps.filter((step) => !mintSteps.includes(step.id)) };
         }
         if (forbidden.test(JSON.stringify(checkedJob))) offenders.push(`${file}:${name}`);

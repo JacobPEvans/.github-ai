@@ -100,6 +100,10 @@
     "contents": "write",
     "pull-requests": "write"
   },
+  "openhands-pr-fix-scoped.yml": {
+    "contents": "read",
+    "id-token": "write"
+  },
   "openhands-pr-fix.yml": {
     "contents": "read",
     "id-token": "write"

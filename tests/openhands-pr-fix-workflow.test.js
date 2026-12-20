@@ -1,7 +1,7 @@
 const { expect, test } = require('bun:test');
 const { readFileSync } = require('node:fs');
 
-const workflow = Bun.YAML.parse(readFileSync('.github/workflows/openhands-pr-fix.yml', 'utf8'));
+const workflow = Bun.YAML.parse(readFileSync('.github/workflows/openhands-pr-fix-scoped.yml', 'utf8'));
 const trigger = workflow.on ?? workflow[true];
 const job = workflow.jobs['openhands-pr-fix'];
 const dispatchWorkflow = Bun.YAML.parse(readFileSync('.github/workflows/openhands-pr-fix-dispatch.yml', 'utf8'));
@@ -143,19 +143,21 @@ test('uses the App token or the OpenBao OIDC token for the PR fixer', () => {
   expect([appToken.id, oidcRole.id, oidcToken.id]).toEqual(['app-token', 'oidc-role', 'oidc-token']);
   expect(appToken.if).toBe("env.APP_KEY_CONFIGURED == 'true'");
   expect(oidcRole.if).toBe("env.APP_KEY_CONFIGURED != 'true'");
-  expect(oidcToken.if).toBe("env.APP_KEY_CONFIGURED != 'true'");
+  expect(oidcToken.if).toBe("env.APP_KEY_CONFIGURED != 'true' && steps.oidc-login.outcome == 'success'");
 
   expect(oidcRole.env).toEqual({
-    OWNER: '${{ steps.target.outputs.owner }}',
+    TARGET: '${{ steps.target.outputs.repository }}',
+    CANONICAL_REPOSITORY: '${{ github.repository }}',
+    REPOSITORY_ID: '${{ github.repository_id }}',
     ADDR: '${{ secrets.OPENBAO_ADDR }}',
   });
   const oidcText = stepText(oidcRole);
   expect(oidcText).toContain('addr="${ADDR:-${OPENBAO_ADDR:-}}"');
-  expect(oidcText).toContain('echo "addr=$addr" >> "$GITHUB_OUTPUT"');
-  expect(oidcText).toContain('echo "role=openhands-write-${OWNER,,}" >> "$GITHUB_OUTPUT"');
-
-  expect(oidcToken.uses).toBe('hashicorp/vault-action@892a26828f195e65540a40b4768ae4571f51ebfc');
-  expect(oidcToken.with).toMatchObject({
+  expect(oidcText).toContain("printf 'addr=%s\\n' \"$addr\"");
+  expect(oidcText).toContain("printf 'role=openhands-write-repo-%s\\n' \"$REPOSITORY_ID\"");
+  const login = job.steps.find((step) => step.id === 'oidc-login');
+  expect(login.uses).toBe('hashicorp/vault-action@892a26828f195e65540a40b4768ae4571f51ebfc');
+  expect(login.with).toEqual({
     url: '${{ steps.oidc-role.outputs.addr }}',
     method: 'jwt',
     path: 'github-actions',
@@ -163,8 +165,9 @@ test('uses the App token or the OpenBao OIDC token for the PR fixer', () => {
     jwtGithubAudience: 'https://github.com/${{ github.repository_owner }}',
     exportEnv: false,
     exportToken: false,
+    outputToken: true,
   });
-  expect(oidcToken.with.secrets.trim()).toBe('github/token/${{ steps.oidc-role.outputs.role }} token | GITHUB_TOKEN ;');
+  expect(oidcToken.uses).toBe('actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3');
 
   const fallback = '${{ steps.oidc-token.outputs.GITHUB_TOKEN || steps.app-token.outputs.token }}';
   const appTokenConsumers = [];
@@ -177,7 +180,7 @@ test('uses the App token or the OpenBao OIDC token for the PR fixer', () => {
       Object.values(value).forEach(collect);
     }
   };
-  collect(job.steps.slice(3));
+  collect(job.steps.slice(3).filter((step) => step.id !== 'app-verify'));
   expect(appTokenConsumers.length).toBeGreaterThan(0);
   expect(appTokenConsumers.every((value) => value === fallback)).toBe(true);
 });
@@ -191,18 +194,18 @@ test('the outcome step receives a freshly minted token after the agent', () => {
 
   expect(job.steps.filter((step) => ['app-token-final', 'oidc-token-final'].includes(step.id)).map((step) => step.id))
     .toEqual(['app-token-final', 'oidc-token-final']);
-  expect(job.steps.indexOf(appTokenFinal)).toBe(job.steps.length - 3);
+  expect(job.steps.indexOf(appTokenFinal)).toBe(job.steps.length - 5);
   expect(job.steps.indexOf(oidcTokenFinal)).toBe(job.steps.length - 2);
   expect(job.steps.indexOf(oidcTokenFinal) + 1).toBe(job.steps.indexOf(finalStep));
 
   expect(appTokenFinal.if).toBe("always() && steps.precheck.outputs.run_agent == 'true' && env.APP_KEY_CONFIGURED == 'true'");
-  expect(oidcTokenFinal.if).toBe("always() && steps.precheck.outputs.run_agent == 'true' && env.APP_KEY_CONFIGURED != 'true'");
+  expect(oidcTokenFinal.if).toBe("always() && steps.precheck.outputs.run_agent == 'true' && env.APP_KEY_CONFIGURED != 'true' && steps.oidc-login-final.outcome == 'success'");
   expect(appTokenFinal.uses).toBe(appToken.uses);
   expect(appTokenFinal.with).toEqual(appToken.with);
   expect(oidcTokenFinal.uses).toBe(oidcToken.uses);
   expect(oidcTokenFinal.with).toEqual(oidcToken.with);
 
-  expect(finalStep.if).toBe("always() && steps.precheck.outputs.run_agent == 'true'");
+  expect(finalStep.if).toBe("always() && steps.precheck.outputs.run_agent == 'true' && (steps.oidc-token-final.outcome == 'success' || steps.app-verify-final.outcome == 'success')");
   expect(finalStep.env.GH_TOKEN).toBe('${{ steps.oidc-token-final.outputs.GITHUB_TOKEN || steps.app-token-final.outputs.token }}');
 });
 
@@ -284,3 +287,177 @@ test('the workflow jq expressions evaluate precheck and final outcomes', () => {
   expect(evaluate(final, { state: 'OPEN', mergeable: 'CONFLICTING', statusCheckRollup: [] }, false)).toBe('blocked');
   expect(evaluate(final, { state: 'MERGED', mergeable: 'UNKNOWN', statusCheckRollup: [] }, false)).toBe('merged');
 });
+
+test('compatibility wrapper forwards the complete interface to the scoped identity', () => {
+  const wrapper = Bun.YAML.parse(readFileSync('.github/workflows/openhands-pr-fix.yml', 'utf8'));
+  expect(wrapper.on).toEqual(workflow.on);
+  expect(wrapper.concurrency).toBeUndefined();
+  expect(Object.keys(wrapper.jobs)).toEqual(['openhands-pr-fix']);
+  const call = wrapper.jobs['openhands-pr-fix'];
+  expect(Object.keys(call)).toEqual(['permissions', 'uses', 'with', 'secrets']);
+  expect(call.permissions).toEqual({ contents: 'read', 'id-token': 'write' });
+  expect(call.uses).toBe('./.github/workflows/openhands-pr-fix-scoped.yml');
+  expect(call.with).toEqual(Object.fromEntries(Object.keys(trigger.workflow_call.inputs).map((name) => [name, '${{ inputs.' + name + ' }}'])));
+  expect(call.secrets).toEqual(Object.fromEntries(Object.keys(trigger.workflow_call.secrets).map((name) => [name, '${{ secrets.' + name + ' }}'])));
+  for (const step of job.steps.filter((step) => step.with?.repository === 'JacobPEvans/.github-ai')) {
+    expect(step.with.ref).toBe("${{ fromJSON(toJSON(job))['workflow_sha'] }}");
+    expect(step.with.ref).not.toContain('github.ref');
+  }
+});
+
+test('login tokens are confined to the two mint steps and final login matches initial login', () => {
+  const initial = job.steps.find((step) => step.id === 'oidc-login');
+  const final = job.steps.find((step) => step.id === 'oidc-login-final');
+  expect(final.with).toEqual(initial.with);
+  expect(final.if).toBe("always() && steps.precheck.outputs.run_agent == 'true' && env.APP_KEY_CONFIGURED != 'true'");
+  const consumers = job.steps.filter((step) => JSON.stringify(step).includes('outputs.vault_token'));
+  expect(consumers.map((step) => step.id)).toEqual(['oidc-token', 'oidc-token-final']);
+  for (const step of consumers) {
+    const suffix = step.id.endsWith('-final') ? '-final' : '';
+    expect(step.env.BAO_TOKEN).toBe('${{ steps.oidc-login' + suffix + '.outputs.vault_token }}');
+    expect(step.env.REPOSITORY_ID).toBe('${{ github.repository_id }}');
+  }
+});
+
+const AsyncFunction = Object.getPrototypeOf(async function () {}).constructor;
+async function runMint(overrides = {}) {
+  const calls = [], masks = [], outputs = [];
+  const env = { TARGET: 'example/project', REPOSITORY_ID: '123', BAO_ADDR: 'https://bao.example', BAO_TOKEN: 'login-fixture', ...overrides.env };
+  const core = { setSecret: (value) => masks.push(value), setOutput: (...args) => outputs.push(args) };
+  const fetch = async (url, options) => {
+    calls.push({ url, options });
+    if (overrides.fetchError) throw new Error('sensitive response fixture');
+    return { ok: overrides.ok ?? true, json: async () => overrides.response ?? { data: { token: 'installation-fixture' } } };
+  };
+  class MockOctokit {
+    constructor(options) {
+      calls.push({ auth: options });
+      this.rest = { apps: { listReposAccessibleToInstallation: async (params) => {
+        calls.push({ params });
+        if (overrides.scopeError) throw new Error('sensitive API fixture');
+        return overrides.scope ?? { headers: {}, data: { total_count: 1, repositories: [{ full_name: 'example/project', id: 123 }] } };
+      } } };
+    }
+  }
+  const source = job.steps.find((step) => step.id === (overrides.step ?? 'oidc-token')).with.script;
+  let error;
+  try {
+    await new AsyncFunction('process', 'context', 'core', 'fetch', 'getOctokit', source)(
+      { env }, { repo: { owner: 'example', repo: 'project' } }, core, fetch, (token, options) => new MockOctokit({ auth: token, ...options }),
+    );
+  } catch (caught) { error = caught; }
+  return { calls, masks, outputs, error };
+}
+
+for (const step of ['oidc-token', 'oidc-token-final']) {
+  test(`${step} POSTs one repository and exact permissions, then verifies installation scope before output`, async () => {
+    const result = await runMint({ step });
+    expect(result.error).toBeUndefined();
+    expect(result.calls).toEqual([
+      { url: 'https://bao.example/v1/github/token', options: {
+        method: 'POST', redirect: 'error',
+        headers: { 'X-Vault-Token': 'login-fixture', 'Content-Type': 'application/json' },
+        body: JSON.stringify({ org_name: 'example', repositories: 'project', permissions: {
+          actions: 'read', checks: 'read', contents: 'write', metadata: 'read', pull_requests: 'write',
+        } }),
+      } },
+      { auth: { auth: 'installation-fixture', request: { redirect: 'error' } } },
+      { params: { per_page: 100 } },
+    ]);
+    expect(result.masks).toEqual(['installation-fixture']);
+    expect(result.outputs).toEqual([['GITHUB_TOKEN', 'installation-fixture']]);
+  });
+  for (const [name, overrides] of Object.entries({
+    denied: { ok: false },
+    redirect: { fetchError: true },
+    missing: { response: { data: {} } },
+    empty: { response: { data: { token: ' ' } } },
+    invalidType: { response: { data: { token: 42 } } },
+    scopeDenied: { scopeError: true },
+    noRepositories: { scope: { headers: {}, data: { total_count: 0, repositories: [] } } },
+    ambiguous: { scope: { headers: {}, data: { total_count: 2, repositories: [{ full_name: 'example/project', id: 123 }] } } },
+    wrongRepository: { scope: { headers: {}, data: { total_count: 1, repositories: [{ full_name: 'example/other', id: 123 }] } } },
+    wrongId: { scope: { headers: {}, data: { total_count: 1, repositories: [{ full_name: 'example/project', id: 456 }] } } },
+    pagination: { scope: { headers: { link: 'next-page' }, data: { total_count: 1, repositories: [{ full_name: 'example/project', id: 123 }] } } },
+  })) {
+    test(`${step} fails closed without output: ${name}`, async () => {
+      const result = await runMint({ step, ...overrides });
+      expect(result.error?.message).toBe('Scoped repository token mint or verification failed');
+      expect(result.outputs).toEqual([]);
+    });
+  }
+}
+
+for (const env of [
+  { TARGET: 'example/other' }, { TARGET: 'Example/project' }, { TARGET: 'example/project\n' },
+  ...['HTTP_PROXY', 'HTTPS_PROXY', 'ALL_PROXY', 'http_proxy', 'https_proxy', 'all_proxy', 'NODE_USE_ENV_PROXY', 'GLOBAL_AGENT_HTTP_PROXY', 'GLOBAL_AGENT_HTTPS_PROXY'].map((name) => ({ [name]: 'proxy-fixture' })),
+  { BAO_ADDR: 'invalid' }, { BAO_ADDR: 'http://bao.example' }, { BAO_ADDR: 'https://user:password@bao.example' },
+  { BAO_ADDR: 'https://bao.example/path' }, { BAO_ADDR: 'https://bao.example?query=1' },
+  { BAO_ADDR: 'https://bao.example/#fragment' }, { BAO_TOKEN: '' },
+]) {
+  test(`mint rejects invalid target/address/login before POST: ${JSON.stringify(env)}`, async () => {
+    const result = await runMint({ env });
+    expect(result.error).toBeInstanceOf(Error);
+    expect(result.calls).toEqual([]);
+    expect(result.outputs).toEqual([]);
+  });
+}
+
+test('resolver derives only repository-ID roles and rejects invalid caller identity before writing outputs', () => {
+  const { mkdtempSync, rmSync } = require('node:fs');
+  const { tmpdir } = require('node:os');
+  const { join } = require('node:path');
+  const dir = mkdtempSync(join(tmpdir(), 'openhands-role-'));
+  try {
+    const cases = [
+      [{}, true],
+      ...['HTTP_PROXY', 'HTTPS_PROXY', 'ALL_PROXY', 'http_proxy', 'https_proxy', 'all_proxy', 'NODE_USE_ENV_PROXY', 'GLOBAL_AGENT_HTTP_PROXY', 'GLOBAL_AGENT_HTTPS_PROXY'].map((name) => [{ [name]: 'proxy-fixture' }, false]),
+      [{ TARGET: 'example/other' }, false], [{ TARGET: 'Example/project' }, false],
+      [{ TARGET: 'example/project\n' }, false], [{ CANONICAL_REPOSITORY: '' }, false],
+      ...['', '0', '-1', '12.3', '123\n', 'abc'].map((REPOSITORY_ID) => [{ REPOSITORY_ID }, false]),
+      ...['', 'http://bao.example', 'https://user@bao.example', 'https://bao.example/path', 'https://bao.example\nrole=other'].map((ADDR) => [{ ADDR }, false]),
+    ];
+    for (const [index, [overrides, valid]] of cases.entries()) {
+      const output = join(dir, `output-${index}`);
+      const result = Bun.spawnSync(['bash', `${scriptDir}/resolve-oidc-role.sh`], { env: {
+        PATH: process.env.PATH, TARGET: 'example/project', CANONICAL_REPOSITORY: 'example/project',
+        REPOSITORY_ID: '123', ADDR: 'https://bao.example', GITHUB_OUTPUT: output, ...overrides,
+      } });
+      expect(result.exitCode === 0).toBe(valid);
+      if (valid) expect(readFileSync(output, 'utf8')).toBe('addr=https://bao.example\nrole=openhands-write-repo-123\n');
+      else expect(require('node:fs').existsSync(output)).toBe(false);
+    }
+  } finally { rmSync(dir, { recursive: true }); }
+});
+
+for (const suffix of ['', '-final']) {
+  test(`App token${suffix} verifies one exact target before consumers, including cross-repository callers`, async () => {
+    const verify = job.steps.find((step) => step.id === `app-verify${suffix}`);
+    const mint = job.steps.find((step) => step.id === `app-token${suffix}`);
+    expect(verify.with['github-token']).toBe('${{ steps.app-token' + suffix + '.outputs.token }}');
+    expect(verify.env).toEqual({ TARGET: '${{ steps.target.outputs.repository }}' });
+    expect(job.steps.indexOf(verify)).toBe(job.steps.indexOf(mint) + 1);
+    const consumer = suffix ? job.steps.at(-1) : job.steps.find((step) => step.with?.repository === '${{ steps.target.outputs.repository }}');
+    expect(job.steps.indexOf(verify)).toBeLessThan(job.steps.indexOf(consumer));
+    expect(verify.with.script).toBe(job.steps.find((step) => step.id === 'app-verify').with.script);
+    const run = new AsyncFunction('process', 'github', verify.with.script);
+    const repository = { full_name: 'another/project', id: 999 };
+    for (const [response, valid] of [
+      [{ headers: {}, data: { total_count: 1, repositories: [repository] } }, true],
+      [{ headers: {}, data: { total_count: 2, repositories: [repository, repository] } }, false],
+      [{ headers: {}, data: { total_count: 0, repositories: [] } }, false],
+      [{ headers: {}, data: { total_count: 1, repositories: [{ full_name: 'example/project' }] } }, false],
+      [{ headers: { link: 'next' }, data: { total_count: 1, repositories: [repository] } }, false],
+      [null, false],
+    ]) {
+      const invocation = run({ env: { TARGET: 'another/project' } }, { rest: { apps: { listReposAccessibleToInstallation: async (params) => {
+        expect(params).toEqual({ per_page: 100, request: { redirect: 'error' } });
+        if (!response) throw new Error('sensitive API fixture');
+        return response;
+      } } } });
+      if (valid) await expect(invocation).resolves.toBeUndefined();
+      else await expect(invocation).rejects.toThrow('Scoped repository token verification failed');
+    }
+    await expect(run({ env: { TARGET: 'another/project', HTTPS_PROXY: 'proxy-fixture' } }, {})).rejects.toThrow('Credential requests require a direct connection');
+  });
+}

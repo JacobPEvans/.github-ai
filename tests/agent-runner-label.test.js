@@ -18,7 +18,7 @@ test('every job that runs the agent action is found', () => {
 test.each(agentJobs.map((job) => [job.id, job.runsOn]))(
   '%s follows its runner label policy',
   (id, runsOn) => {
-    if (id === 'openhands-pr-fix.yml:openhands-pr-fix') {
+    if (id === 'openhands-pr-fix-scoped.yml:openhands-pr-fix') {
       expect(runsOn).toBe('${{ inputs.runner_label }}');
       return;
     }

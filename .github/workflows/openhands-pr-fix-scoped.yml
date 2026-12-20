@@ -1,0 +1,304 @@
+name: OpenHands PR Fix Scoped
+on:
+  workflow_call:
+    inputs:
+      repository: { type: string, required: false, default: "" }
+      pr: { type: number, required: false, default: 0 }
+      head_branch: { type: string, required: false, default: "" }
+      manual: { type: boolean, default: false }
+      time_limit_minutes: { type: number, default: 0 }
+      runner_label: { type: string, default: review }
+      model: { type: string, default: review-local }
+    secrets:
+      GH_APP_CLAUDE_BOT_ID: { required: false }
+      GH_APP_CLAUDE_BOT_PRIVATE_KEY: { required: false }
+      OPENBAO_ADDR: { required: false }
+      LLM_ROUTER_BASE_URL: { required: true }
+      LLM_ROUTER_API_KEY: { required: false }
+concurrency:
+  group: openhands-pr-fix-${{ inputs.repository || github.repository }}-${{ inputs.pr || inputs.head_branch }}
+  cancel-in-progress: false
+jobs:
+  openhands-pr-fix:
+    runs-on: ${{ inputs.runner_label }}
+    timeout-minutes: ${{ github.event_name == 'pull_request' && 5 || ((inputs.manual || inputs.time_limit_minutes > 25) && 65 || 30) }}
+    permissions: { contents: read, id-token: write }
+    env:
+      APP_KEY_CONFIGURED: ${{ secrets.GH_APP_CLAUDE_BOT_PRIVATE_KEY != '' }}
+    steps:
+      - id: scripts
+        name: Check out the OpenHands PR fix scripts
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          repository: JacobPEvans/.github-ai
+          ref: ${{ fromJSON(toJSON(job))['workflow_sha'] }}
+          sparse-checkout: .github/scripts/openhands-pr-fix
+          sparse-checkout-cone-mode: false
+          path: .ai-workflows
+          persist-credentials: false
+      - id: target
+        env:
+          TARGET: ${{ inputs.repository || github.repository }}
+        run: bash ".ai-workflows/.github/scripts/openhands-pr-fix/resolve-target.sh"
+      - id: app-token
+        if: env.APP_KEY_CONFIGURED == 'true'
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3
+        with:
+          client-id: ${{ vars.GH_APP_CLAUDE_BOT_ID || secrets.GH_APP_CLAUDE_BOT_ID }}
+          private-key: ${{ secrets.GH_APP_CLAUDE_BOT_PRIVATE_KEY }}
+          owner: ${{ steps.target.outputs.owner }}
+          repositories: ${{ steps.target.outputs.name }}
+      - name: Verify App repository token
+        id: app-verify
+        if: env.APP_KEY_CONFIGURED == 'true' && steps.app-token.outcome == 'success'
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9
+        env:
+          TARGET: ${{ steps.target.outputs.repository }}
+        with:
+          github-token: ${{ steps.app-token.outputs.token }}
+          script: |
+            if (['HTTP_PROXY', 'HTTPS_PROXY', 'ALL_PROXY', 'http_proxy', 'https_proxy', 'all_proxy', 'NODE_USE_ENV_PROXY', 'GLOBAL_AGENT_HTTP_PROXY', 'GLOBAL_AGENT_HTTPS_PROXY'].some((name) => process.env[name])) {
+              throw new Error('Credential requests require a direct connection');
+            }
+            try {
+              const { data, headers } = await github.rest.apps.listReposAccessibleToInstallation({ per_page: 100, request: { redirect: 'error' } });
+              if (headers.link || data.total_count !== 1 || data.repositories?.length !== 1 || data.repositories[0].full_name !== process.env.TARGET) {
+                throw new Error('Installation repository scope mismatch');
+              }
+            } catch {
+              throw new Error('Scoped repository token verification failed');
+            }
+      - name: Find the OpenBao GitHub-token role
+        id: oidc-role
+        if: env.APP_KEY_CONFIGURED != 'true'
+        env:
+          TARGET: ${{ steps.target.outputs.repository }}
+          CANONICAL_REPOSITORY: ${{ github.repository }}
+          REPOSITORY_ID: ${{ github.repository_id }}
+          ADDR: ${{ secrets.OPENBAO_ADDR }}
+        run: bash ".ai-workflows/.github/scripts/openhands-pr-fix/resolve-oidc-role.sh"
+      - name: Log in to OpenBao
+        id: oidc-login
+        if: env.APP_KEY_CONFIGURED != 'true'
+        uses: hashicorp/vault-action@892a26828f195e65540a40b4768ae4571f51ebfc # v4.0.0
+        with:
+          url: ${{ steps.oidc-role.outputs.addr }}
+          method: jwt
+          path: github-actions
+          role: ${{ steps.oidc-role.outputs.role }}
+          jwtGithubAudience: https://github.com/${{ github.repository_owner }}
+          exportEnv: false
+          exportToken: false
+          outputToken: true
+      - name: Mint and verify repository token
+        id: oidc-token
+        if: env.APP_KEY_CONFIGURED != 'true' && steps.oidc-login.outcome == 'success'
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9
+        env:
+          BAO_ADDR: ${{ steps.oidc-role.outputs.addr }}
+          BAO_TOKEN: ${{ steps.oidc-login.outputs.vault_token }}
+          TARGET: ${{ steps.target.outputs.repository }}
+          REPOSITORY_ID: ${{ github.repository_id }}
+        with:
+          script: |
+            const target = process.env.TARGET;
+            const canonical = `${context.repo.owner}/${context.repo.repo}`;
+            if (target !== canonical || !/^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/.test(target)) {
+              throw new Error('Repository target must equal the calling repository');
+            }
+            if (['HTTP_PROXY', 'HTTPS_PROXY', 'ALL_PROXY', 'http_proxy', 'https_proxy', 'all_proxy', 'NODE_USE_ENV_PROXY', 'GLOBAL_AGENT_HTTP_PROXY', 'GLOBAL_AGENT_HTTPS_PROXY'].some((name) => process.env[name])) {
+              throw new Error('Credential requests require a direct connection');
+            }
+            let addr;
+            try { addr = new URL(process.env.BAO_ADDR); } catch {
+              throw new Error('OpenBao address must be an HTTPS origin');
+            }
+            if (addr.protocol !== 'https:' || addr.username || addr.password || addr.search || addr.hash || addr.pathname !== '/') {
+              throw new Error('OpenBao address must be an HTTPS origin');
+            }
+            if (!process.env.BAO_TOKEN) throw new Error('OpenBao login token is required');
+            const permissions = { actions: 'read', checks: 'read', contents: 'write', metadata: 'read', pull_requests: 'write' };
+            try {
+              const res = await fetch(`${addr.origin}/v1/github/token`, {
+                method: 'POST',
+                redirect: 'error',
+                headers: { 'X-Vault-Token': process.env.BAO_TOKEN, 'Content-Type': 'application/json' },
+                body: JSON.stringify({ org_name: context.repo.owner, repositories: context.repo.repo, permissions }),
+              });
+              if (!res.ok) throw new Error('Token request failed');
+              const token = (await res.json()).data?.token;
+              if (typeof token !== 'string' || !token.trim()) throw new Error('Missing installation token');
+              core.setSecret(token);
+              const scoped = getOctokit(token, { request: { redirect: 'error' } });
+              const { data, headers } = await scoped.rest.apps.listReposAccessibleToInstallation({ per_page: 100 });
+              if (headers.link || data.total_count !== 1 || data.repositories?.length !== 1 || data.repositories[0].full_name !== canonical || String(data.repositories[0].id) !== process.env.REPOSITORY_ID) {
+                throw new Error('Installation repository scope mismatch');
+              }
+              core.setOutput('GITHUB_TOKEN', token);
+            } catch {
+              throw new Error('Scoped repository token mint or verification failed');
+            }
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          repository: ${{ steps.target.outputs.repository }}
+          token: ${{ steps.oidc-token.outputs.GITHUB_TOKEN || steps.app-token.outputs.token }}
+          fetch-depth: 0
+          persist-credentials: true
+      - id: scripts-after-target
+        name: Check out ai-workflows after the target repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          repository: JacobPEvans/.github-ai
+          ref: ${{ fromJSON(toJSON(job))['workflow_sha'] }}
+          token: ${{ github.token }}
+          sparse-checkout: |
+            .github/actions/checkout-prompts
+            .github/actions/run-ai-agent
+            .github/scripts
+          path: .ai-workflows
+          persist-credentials: false
+      - id: precheck
+        env:
+          GH_TOKEN: ${{ steps.oidc-token.outputs.GITHUB_TOKEN || steps.app-token.outputs.token }}
+          GH_REPO: ${{ steps.target.outputs.repository }}
+          MANUAL: ${{ inputs.manual }}
+          PR_NUMBER: ${{ inputs.pr }}
+          HEAD_BRANCH: ${{ inputs.head_branch }}
+        run: bash ".ai-workflows/.github/scripts/openhands-pr-fix/precheck.sh"
+      - if: steps.precheck.outputs.run_agent == 'true'
+        env:
+          GH_TOKEN: ${{ steps.oidc-token.outputs.GITHUB_TOKEN || steps.app-token.outputs.token }}
+          GH_REPO: ${{ steps.target.outputs.repository }}
+          PR_NUMBER: ${{ steps.precheck.outputs.pr_number }}
+        run: gh pr edit "$PR_NUMBER" --remove-label 'openhands:fix,openhands:mergeable,openhands:blocked,openhands:close-recommended,needs:lead' || true
+      - if: steps.precheck.outputs.run_agent == 'true'
+        uses: ./.ai-workflows/.github/actions/checkout-prompts
+        with:
+          sparse-checkout: automation/ai-workflows-pr-fix.md
+          path: .ai-llm-prompts
+      - id: prompt
+        if: steps.precheck.outputs.run_agent == 'true'
+        env:
+          GH_TOKEN: ${{ steps.oidc-token.outputs.GITHUB_TOKEN || steps.app-token.outputs.token }}
+          GH_REPO: ${{ steps.target.outputs.repository }}
+          PR_NUMBER: ${{ steps.precheck.outputs.pr_number }}
+          REPOSITORY: ${{ steps.target.outputs.repository }}
+          TIME_LIMIT: ${{ inputs.time_limit_minutes > 0 && inputs.time_limit_minutes || (inputs.manual && 60 || 25) }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: bash ".ai-workflows/.github/scripts/openhands-pr-fix/render-pr-prompt.sh"
+      - id: skill
+        if: steps.precheck.outputs.run_agent == 'true'
+        env:
+          ITERATE_SKILL_URL: https://raw.githubusercontent.com/OpenHands/extensions/76c7aa6fdc45bbc6e8e4f93a38370886f44d690b/skills/iterate/SKILL.md # pinned third-party ref
+          RENDERED_PROMPT: ${{ steps.prompt.outputs.content }}
+        run: bash ".ai-workflows/.github/scripts/openhands-pr-fix/fetch-iterate-skill.sh"
+      - if: steps.precheck.outputs.run_agent == 'true'
+        continue-on-error: true
+        uses: ./.ai-workflows/.github/actions/run-ai-agent
+        env:
+          GH_TOKEN: ${{ steps.oidc-token.outputs.GITHUB_TOKEN || steps.app-token.outputs.token }}
+        with:
+          agent: openhands
+          openhands_model: ${{ inputs.model }}
+          openhands_time_limit_minutes: ${{ inputs.time_limit_minutes > 0 && inputs.time_limit_minutes || (inputs.manual && 60 || 25) }}
+          base_url: ${{ secrets.LLM_ROUTER_BASE_URL }}
+          api_key: ${{ secrets.LLM_ROUTER_API_KEY }}
+          prompt: ${{ steps.skill.outputs.content }}
+          working_directory: ${{ github.workspace }}
+      - id: app-token-final
+        if: always() && steps.precheck.outputs.run_agent == 'true' && env.APP_KEY_CONFIGURED == 'true'
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3
+        with:
+          client-id: ${{ vars.GH_APP_CLAUDE_BOT_ID || secrets.GH_APP_CLAUDE_BOT_ID }}
+          private-key: ${{ secrets.GH_APP_CLAUDE_BOT_PRIVATE_KEY }}
+          owner: ${{ steps.target.outputs.owner }}
+          repositories: ${{ steps.target.outputs.name }}
+      - name: Verify App repository token-final
+        id: app-verify-final
+        if: always() && steps.precheck.outputs.run_agent == 'true' && env.APP_KEY_CONFIGURED == 'true' && steps.app-token-final.outcome == 'success'
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9
+        env:
+          TARGET: ${{ steps.target.outputs.repository }}
+        with:
+          github-token: ${{ steps.app-token-final.outputs.token }}
+          script: |
+            if (['HTTP_PROXY', 'HTTPS_PROXY', 'ALL_PROXY', 'http_proxy', 'https_proxy', 'all_proxy', 'NODE_USE_ENV_PROXY', 'GLOBAL_AGENT_HTTP_PROXY', 'GLOBAL_AGENT_HTTPS_PROXY'].some((name) => process.env[name])) {
+              throw new Error('Credential requests require a direct connection');
+            }
+            try {
+              const { data, headers } = await github.rest.apps.listReposAccessibleToInstallation({ per_page: 100, request: { redirect: 'error' } });
+              if (headers.link || data.total_count !== 1 || data.repositories?.length !== 1 || data.repositories[0].full_name !== process.env.TARGET) {
+                throw new Error('Installation repository scope mismatch');
+              }
+            } catch {
+              throw new Error('Scoped repository token verification failed');
+            }
+      - name: Log in to OpenBao-final
+        id: oidc-login-final
+        if: always() && steps.precheck.outputs.run_agent == 'true' && env.APP_KEY_CONFIGURED != 'true'
+        uses: hashicorp/vault-action@892a26828f195e65540a40b4768ae4571f51ebfc # v4.0.0
+        with:
+          url: ${{ steps.oidc-role.outputs.addr }}
+          method: jwt
+          path: github-actions
+          role: ${{ steps.oidc-role.outputs.role }}
+          jwtGithubAudience: https://github.com/${{ github.repository_owner }}
+          exportEnv: false
+          exportToken: false
+          outputToken: true
+      - name: Mint and verify repository token-final
+        id: oidc-token-final
+        if: always() && steps.precheck.outputs.run_agent == 'true' && env.APP_KEY_CONFIGURED != 'true' && steps.oidc-login-final.outcome == 'success'
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9
+        env:
+          BAO_ADDR: ${{ steps.oidc-role.outputs.addr }}
+          BAO_TOKEN: ${{ steps.oidc-login-final.outputs.vault_token }}
+          TARGET: ${{ steps.target.outputs.repository }}
+          REPOSITORY_ID: ${{ github.repository_id }}
+        with:
+          script: |
+            const target = process.env.TARGET;
+            const canonical = `${context.repo.owner}/${context.repo.repo}`;
+            if (target !== canonical || !/^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/.test(target)) {
+              throw new Error('Repository target must equal the calling repository');
+            }
+            if (['HTTP_PROXY', 'HTTPS_PROXY', 'ALL_PROXY', 'http_proxy', 'https_proxy', 'all_proxy', 'NODE_USE_ENV_PROXY', 'GLOBAL_AGENT_HTTP_PROXY', 'GLOBAL_AGENT_HTTPS_PROXY'].some((name) => process.env[name])) {
+              throw new Error('Credential requests require a direct connection');
+            }
+            let addr;
+            try { addr = new URL(process.env.BAO_ADDR); } catch {
+              throw new Error('OpenBao address must be an HTTPS origin');
+            }
+            if (addr.protocol !== 'https:' || addr.username || addr.password || addr.search || addr.hash || addr.pathname !== '/') {
+              throw new Error('OpenBao address must be an HTTPS origin');
+            }
+            if (!process.env.BAO_TOKEN) throw new Error('OpenBao login token is required');
+            const permissions = { actions: 'read', checks: 'read', contents: 'write', metadata: 'read', pull_requests: 'write' };
+            try {
+              const res = await fetch(`${addr.origin}/v1/github/token`, {
+                method: 'POST',
+                redirect: 'error',
+                headers: { 'X-Vault-Token': process.env.BAO_TOKEN, 'Content-Type': 'application/json' },
+                body: JSON.stringify({ org_name: context.repo.owner, repositories: context.repo.repo, permissions }),
+              });
+              if (!res.ok) throw new Error('Token request failed');
+              const token = (await res.json()).data?.token;
+              if (typeof token !== 'string' || !token.trim()) throw new Error('Missing installation token');
+              core.setSecret(token);
+              const scoped = getOctokit(token, { request: { redirect: 'error' } });
+              const { data, headers } = await scoped.rest.apps.listReposAccessibleToInstallation({ per_page: 100 });
+              if (headers.link || data.total_count !== 1 || data.repositories?.length !== 1 || data.repositories[0].full_name !== canonical || String(data.repositories[0].id) !== process.env.REPOSITORY_ID) {
+                throw new Error('Installation repository scope mismatch');
+              }
+              core.setOutput('GITHUB_TOKEN', token);
+            } catch {
+              throw new Error('Scoped repository token mint or verification failed');
+            }
+      - if: always() && steps.precheck.outputs.run_agent == 'true' && (steps.oidc-token-final.outcome == 'success' || steps.app-verify-final.outcome == 'success')
+        env:
+          GH_TOKEN: ${{ steps.oidc-token-final.outputs.GITHUB_TOKEN || steps.app-token-final.outputs.token }}
+          GH_REPO: ${{ steps.target.outputs.repository }}
+          PR_NUMBER: ${{ steps.precheck.outputs.pr_number }}
+          RUN_STARTED_AT: ${{ steps.precheck.outputs.started_at }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: bash ".ai-workflows/.github/scripts/openhands-pr-fix/report-outcome.sh"
