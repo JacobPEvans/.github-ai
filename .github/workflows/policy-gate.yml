@@ -84,6 +84,10 @@ on:
         type: number
         required: false
         default: 1500
+      strict:
+        description: Reject override, missing and neutral verdicts for classified gate callers.
+        type: boolean
+        default: false
       blocking:
         description: >-
           When false (the default, advisory rollout), a failing check posts
@@ -166,7 +170,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: JacobPEvans/.github-ai
-          ref: ${{ job.workflow_sha }}
+          ref: ${{ fromJSON(toJSON(job))['workflow_sha'] }}
           sparse-checkout: |
             .github/scripts
             .github/actions/checkout-prompts
@@ -216,13 +220,17 @@ jobs:
           echo "::error::The review job did not succeed, so there is no verdict to publish."
           exit 1
 
+      - name: Require a substantive verdict
+        if: inputs.strict && (needs.review.outputs.has_override == 'true' || needs.review.outputs.verdict_status != 'ok')
+        run: exit 1
+
       # Only this job checks out the trusted scripts it runs with the App token. It never
       # checks out the pull request.
       - name: Checkout ai-workflows scripts
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: JacobPEvans/.github-ai
-          ref: ${{ job.workflow_sha }}
+          ref: ${{ fromJSON(toJSON(job))['workflow_sha'] }}
           sparse-checkout: |
             .github/scripts
             .github/actions/policy-gate-publish

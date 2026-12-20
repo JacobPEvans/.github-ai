@@ -1,20 +1,50 @@
 name: Dogfood Policy Gate
 on:
+  workflow_call:
+    inputs:
+      blocking:
+        description: Require a policy verdict without override labels.
+        type: boolean
+        default: false
+    secrets:
+      LLM_ROUTER_BASE_URL:
+        required: false
+      LLM_ROUTER_API_KEY:
+        required: false
+      NTFY_BASE_URL:
+        required: false
+      GH_APP_CLAUDE_BOT_PRIVATE_KEY:
+        required: false
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review]
 permissions:
   contents: read
   pull-requests: write
 jobs:
-  # Local ref on purpose: the pull request's own version of the workflow is
-  # what should run, same reason dogfood-pr-agent.yml does it.
+  # Preserve the legacy dogfood event's permissions and advisory behavior.
   policy-gate:
-    # Runs only where a self-hosted runner and the router secrets exist for this
-    # repository: set the repository variable DOGFOOD_SELF_HOSTED to 'true'.
-    if: vars.DOGFOOD_SELF_HOSTED == 'true'
+    if: ${{ !inputs.blocking && vars.DOGFOOD_SELF_HOSTED == 'true' }}
     uses: ./.github/workflows/policy-gate.yml
     with:
       model: medium
+    secrets:
+      LLM_ROUTER_BASE_URL: ${{ secrets.LLM_ROUTER_BASE_URL }}
+      LLM_ROUTER_API_KEY: ${{ secrets.LLM_ROUTER_API_KEY }}
+      NTFY_BASE_URL: ${{ secrets.NTFY_BASE_URL }}
+      GH_APP_CLAUDE_BOT_PRIVATE_KEY: ${{ secrets.GH_APP_CLAUDE_BOT_PRIVATE_KEY }}
+  strict-policy-gate:
+    # Only workflow_call can provide this opt-in input.
+    if: inputs.blocking
+    permissions:
+      contents: read
+      pull-requests: write
+      checks: write
+      id-token: write
+    uses: ./.github/workflows/policy-gate.yml
+    with:
+      model: medium
+      blocking: true
+      strict: true
     secrets:
       LLM_ROUTER_BASE_URL: ${{ secrets.LLM_ROUTER_BASE_URL }}
       LLM_ROUTER_API_KEY: ${{ secrets.LLM_ROUTER_API_KEY }}
