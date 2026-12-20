@@ -124,7 +124,10 @@ test('fixer scripts are checked out inside the workspace before and after target
 test('the calling-repository token is scoped before credential-dependent run steps', () => {
   const token = job.steps.find((step) => step.id === 'app-token');
   const finalToken = job.steps.find((step) => step.id === 'app-token-final');
-  expect(token.uses).toMatch(/^actions\/create-github-app-token@[0-9a-f]{40}$/);
+  expect(token.uses.split('@')).toEqual([
+    'actions/create-github-app-token',
+    expect.stringMatching(/^[0-9a-f]{40}$/),
+  ]);
   for (const appToken of [token, finalToken]) {
     expect(appToken.with.owner).toBe('${{ steps.target.outputs.owner }}');
     expect(appToken.with.repositories).toBe('${{ steps.target.outputs.name }}');
