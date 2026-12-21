@@ -48,7 +48,7 @@ on:
         type: string
         required: false
         # renovate: datasource=github-tags depName=OpenHands/extensions
-        default: 8a97e9b908611c9f79ff150ff5ff7a3951602908  # v0.45.0
+        default: f51ce01c12b7f398f1217b8c3ce6267881ba93af  # v0.46.0
     secrets:
       LLM_ROUTER_BASE_URL:
         description: The router's OpenAI-compatible base URL, ending in /v1.
@@ -149,7 +149,7 @@ jobs:
           set -euo pipefail
           command -v gh >/dev/null || { echo "::error::The runner has no gh command, which the reviewer uses to post its review"; exit 1; }
           # lmnr comes from the SDK's own pinned range; a separate pin conflicts with it.
-          uv pip install --quiet "openhands-sdk==1.67.0" "openhands-tools==1.67.0"
+          uv pip install --quiet "openhands-sdk==1.71.1" "openhands-tools==1.71.1"
 
       - name: Run the OpenHands review
         working-directory: pr-repo
