@@ -5,6 +5,15 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/),
 and this project adheres to [Semantic Versioning](https://semver.org/).
 
+## [4.4.0](https://github.com/JacobPEvans/.github-ai/compare/v4.3.0...v4.4.0) (2026-12-21)
+
+
+### Bug Fixes
+
+* **ci:** validate immutable action pin without fixing its version ([#449](https://github.com/JacobPEvans/.github-ai/issues/449)) ([23fca91](https://github.com/JacobPEvans/.github-ai/commit/23fca91bd9c72f01b56dae475e88a9f79293043f))
+* **merge-gate:** keep fork pull requests on hosted runners ([#447](https://github.com/JacobPEvans/.github-ai/issues/447)) ([57c062a](https://github.com/JacobPEvans/.github-ai/commit/57c062a9f54289cc55c60b9d5541bb50319644e1))
+* **pr-reconcile:** prevent merging coding-agent pull requests ([#452](https://github.com/JacobPEvans/.github-ai/issues/452)) ([f4055b1](https://github.com/JacobPEvans/.github-ai/commit/f4055b12da9b34fb0afd68ead89bc6b27c9bc264))
+
 ## [4.3.0](https://github.com/JacobPEvans/.github-ai/compare/v4.2.0...v4.3.0) (2026-12-19)
 
 
