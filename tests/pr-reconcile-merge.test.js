@@ -92,6 +92,30 @@ describe('sweep merge', () => {
     expect(core.summary.addRaw.mock.calls[0][0]).toContain('| test-owner/test-repo#7 | merged | - | no |');
   });
 
+  it('skips a human pull request as not-bot even when it is otherwise eligible', async () => {
+    const gh = github(pr({ user: { login: 'a-person', type: 'User' } }), { live: { reviewDecision: 'APPROVED' } });
+    const event = await reconcileOne(gh);
+    expect(gh.rest.pulls.merge).not.toHaveBeenCalled();
+    expect(event.merge).toMatchObject({ outcome: 'merge-skip', reason: 'not-bot' });
+  });
+
+  it('skips a Claude coding-agent pull request on a normal branch as an agent author', async () => {
+    const gh = github(pr({
+      head: { ref: 'fix/ordinary', sha: 'head1', repo: { full_name: 'test-owner/test-repo' } },
+      user: { login: 'jacobpevans-claude[bot]', type: 'Bot' },
+    }));
+    const event = await reconcileOne(gh);
+    expect(gh.rest.pulls.merge).not.toHaveBeenCalled();
+    expect(event.merge).toMatchObject({ outcome: 'merge-skip', reason: 'agent-author' });
+  });
+
+  it('merges an eligible Renovate bot pull request on a normal branch', async () => {
+    const gh = github(pr({ user: { login: 'renovate[bot]', type: 'Bot' } }));
+    const event = await reconcileOne(gh);
+    expect(gh.rest.pulls.merge).toHaveBeenCalledWith({ owner: 'test-owner', repo: 'test-repo', pull_number: 7, sha: 'head1', merge_method: 'squash' });
+    expect(event.merge).toEqual({ outcome: 'merged', reason: '', disarmed: false });
+  });
+
   it('uses a merge commit into main on a git-flow repository', async () => {
     const gh = github(pr({ head: { ref: 'hotfix/x', sha: 'head1', repo: { full_name: 'test-owner/test-repo' } }, base: { ref: 'main', repo: { full_name: 'test-owner/test-repo', default_branch: 'develop' } } }));
     await reconcileOne(gh);
@@ -108,13 +132,19 @@ describe('sweep merge', () => {
   });
 
   const skips = [
-    ['not-bot', pr({ user: { login: 'someone', type: 'User' } }), {}],
     ['draft', pr({ draft: true }), {}],
     ['label:human:review', pr({ labels: [{ name: 'human:review' }] }), {}],
     ['label:needs-lead', pr({ labels: [{ name: 'needs-lead' }] }), {}],
+    ['label:openhands', pr({ labels: [{ name: 'openhands' }] }), {}],
     ['held', pr({ labels: [{ name: 'merge-hold' }] }), {}],
     ['zcode-branch', pr({ head: { ref: 'agent/zcode/j-1', sha: 'head1', repo: { full_name: 'test-owner/test-repo' } } }), {}],
-    ['sandbox-author', pr({ user: { login: 'jacobs-agent-smith[bot]', type: 'Bot' } }), {}],
+    ['agent-branch', pr({ head: { ref: 'openhands/fix', sha: 'head1', repo: { full_name: 'test-owner/test-repo' } } }), {}],
+    ['agent-branch', pr({ head: { ref: 'vikunja-task-42', sha: 'head1', repo: { full_name: 'test-owner/test-repo' } } }), {}],
+    ['agent-branch', pr({ head: { ref: 'zcode/fix', sha: 'head1', repo: { full_name: 'test-owner/test-repo' } } }), {}],
+    ['agent-branch', pr({ head: { ref: 'qwen/fix', sha: 'head1', repo: { full_name: 'test-owner/test-repo' } } }), {}],
+    ['agent-branch', pr({ head: { ref: 'agent/fix', sha: 'head1', repo: { full_name: 'test-owner/test-repo' } } }), {}],
+    ['agent-author', pr({ user: { login: 'jacobs-agent-smith[bot]', type: 'Bot' } }), {}],
+    ['agent-author', pr({ user: { login: 'openhands[bot]', type: 'Bot' } }), {}],
     ['renovate-soak', pr({ head: { ref: 'renovate/lock-file-maintenance', sha: 'head1', repo: { full_name: 'test-owner/test-repo' } } }), {}],
     ['promotion', promotion({ head: { ref: 'develop', sha: 'head1', repo: { full_name: 'test-owner/test-repo' } } }), {}],
     ['stacked:fix/base', pr({ base: { ref: 'fix/base', repo: { full_name: 'test-owner/test-repo', default_branch: 'main' } } }), {}],
@@ -165,9 +195,10 @@ describe('sweep merge', () => {
   it('merges a release-please pull request but never a major release', async () => {
     const head = { ref: 'release-please--branches--develop', sha: 'head1', repo: { full_name: 'test-owner/test-repo' } };
     const base = { ref: 'develop', repo: { full_name: 'test-owner/test-repo', default_branch: 'develop' } };
-    const minor = github(pr({ head, base, title: 'chore(develop): release 2.17.0' }));
+    const user = { login: 'jacobpevans-release-please[bot]', type: 'Bot' };
+    const minor = github(pr({ head, base, user, title: 'chore(develop): release 2.17.0' }));
     expect((await reconcileOne(minor)).merge.outcome).toBe('merged');
-    const major = github(pr({ head, base, title: 'chore(develop): release 3.0.0' }));
+    const major = github(pr({ head, base, user, title: 'chore(develop): release 3.0.0' }));
     expect((await reconcileOne(major)).merge.reason).toBe('major-release');
   });
 

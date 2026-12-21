@@ -13,9 +13,9 @@ const GATE_CHECK = /(^|\/ )AI Merge Gate$/;
 const REPO_GATE_CHECK = /(^|\/ )Merge Gate$/;
 const RENOVATE_BRANCH = 'renovate/';
 const RENOVATE_UPDATE_APPS = ['jacobpevans-release-please[bot]'];
-// Pull requests written by a sandbox agent are merged by a reviewer, never by the sweep.
-const SANDBOX_AUTHORS = ['jacobs-agent-smith[bot]'];
-const BLOCK_LABELS = ['human:review', 'merge-hold', 'needs-lead'];
+// Pull requests written by a coding agent are merged by a reviewer, never by the sweep.
+const CODING_AGENT_AUTHORS = ['jacobs-agent-smith[bot]', 'openhands[bot]', 'jacobpevans-claude[bot]'];
+const BLOCK_LABELS = ['human:review', 'merge-hold', 'needs-lead', 'openhands'];
 const BAD_CONCLUSIONS = ['failure', 'cancelled', 'timed_out', 'action_required', 'stale'];
 const RELEASE_PLEASE = 'release-please--';
 const PROMOTE = 'promote/';
@@ -85,13 +85,14 @@ async function noteMajorPromotion(github, owner, repo, pr) {
 
 function staticBlocker(pr, held) {
   const labels = (pr.labels || []).map((label) => label.name);
-  if (!pr.user || pr.user.type !== 'Bot') return 'not-bot';
   if (pr.draft) return 'draft';
   if (held) return 'held';
   const label = BLOCK_LABELS.find((name) => labels.includes(name));
   if (label) return `label:${label}`;
   if (pr.head.ref.startsWith('agent/zcode/')) return 'zcode-branch';
-  if (SANDBOX_AUTHORS.includes(pr.user && pr.user.login)) return 'sandbox-author';
+  if (/^(?:openhands\/|vikunja-|zcode\/|qwen\/|agent\/)/.test(pr.head.ref)) return 'agent-branch';
+  if (CODING_AGENT_AUTHORS.includes(pr.user && pr.user.login)) return 'agent-author';
+  if (!pr.user || pr.user.type !== 'Bot') return 'not-bot';
   // Renovate merges its lock file maintenance itself inside its own schedule, after the update has soaked.
   if (/^renovate\/(.+-)?lock-file-maintenance$/.test(pr.head.ref)) return 'renovate-soak';
   // Promotions come only from promote/<version>; a develop-to-main pull request waits.
