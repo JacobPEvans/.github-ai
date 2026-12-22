@@ -35,7 +35,7 @@ runs:
     - name: Checkout prompt catalog
       uses: ./.ai-workflows/.github/actions/checkout-prompts
       with:
-        sparse-checkout: automation/ai-workflows-${{ inputs.rubric == 'policy' && 'policy-gate' || format('{0}-review', inputs.rubric) }}.prompt.yml
+        sparse-checkout: automation/ai-workflows-${{ inputs.rubric == 'policy' && 'policy-gate' || inputs.rubric == 'semantic' && 'semantic-*' || format('{0}-review', inputs.rubric) }}.prompt.yml
 
     - name: Check for the override label
       id: override
@@ -59,6 +59,8 @@ runs:
           echo "::warning::Could not read the live pull request text; using the event payload."
           live=$(jq -cn --arg t "$EVENT_TITLE" --arg b "$EVENT_BODY" '{title: $t, body: $b}')
         fi
+        # The author's text only: complete-description.sh writes the marked section anew after each review.
+        live=$(jq -c '.body |= sub("\\s*<!-- semantic-review:added -->[\\s\\S]*<!-- /semantic-review:added -->"; "")' <<<"$live")
         delim="EOF_$(od -An -N8 -tx1 /dev/urandom | tr -d ' \n')"
         {
           printf 'title<<%s\n%s\n%s\n' "$delim" "$(jq -r .title <<<"$live")" "$delim"
@@ -71,7 +73,7 @@ runs:
       uses: ./.ai-workflows/.github/actions/rubric-verdict
       with:
         rubric: ${{ inputs.rubric }}
-        prompt-name: ${{ inputs.rubric == 'policy' && 'policy-gate' || format('{0}-review', inputs.rubric) }}
+        prompt-name: ${{ inputs.rubric == 'policy' && 'policy-gate' || inputs.rubric == 'semantic' && 'semantic-gaps' || format('{0}-review', inputs.rubric) }}
         model: ${{ inputs.model }}
         endpoint: ${{ inputs.llm-router-base-url }}
         token: ${{ inputs.llm-router-api-key }}
@@ -82,6 +84,40 @@ runs:
         pr-title: ${{ steps.pr.outputs.title }}
         pr-body: ${{ steps.pr.outputs.body }}
 
+    # The semantic rubric reports gaps, and many of them are wrong or already in the text. A second request proves each
+    # one from the diff; only a proven gap reaches the verdict. The diff and the text stay the cached prefix.
+    - name: List the gaps to prove
+      id: gaps
+      if: inputs.rubric == 'semantic' && steps.verdict.outputs.outcome == 'success'
+      env:
+        GAPS_FILE: ${{ steps.verdict.outputs.response-file }}
+        PR_TITLE: ${{ steps.pr.outputs.title }}
+        PR_BODY: ${{ steps.pr.outputs.body }}
+      shell: bash
+      run: |
+        # A reply that is not valid JSON has no items; the validation of the verdict reports it.
+        items="$(bash .ai-workflows/.github/scripts/policy-gate/semantic-gaps.sh items || true)"
+        delim="EOF_$(od -An -N8 -tx1 /dev/urandom | tr -d ' \n')"
+        printf 'items<<%s\n%s\n%s\n' "$delim" "$items" "$delim" >> "$GITHUB_OUTPUT"
+
+    - name: Prove the gaps
+      id: proof
+      if: steps.gaps.outputs.items != ''
+      uses: ./.ai-workflows/.github/actions/rubric-verdict
+      with:
+        rubric: ${{ inputs.rubric }}
+        prompt-name: semantic-proof
+        model: ${{ inputs.model }}
+        endpoint: ${{ inputs.llm-router-base-url }}
+        token: ${{ inputs.llm-router-api-key }}
+        base-sha: ${{ github.event.pull_request.base.sha }}
+        head-sha: ${{ github.event.pull_request.head.sha }}
+        max-diff-kb: ${{ inputs.max-diff-kb }}
+        max-tokens: ${{ inputs.max-tokens }}
+        pr-title: ${{ steps.pr.outputs.title }}
+        pr-body: ${{ steps.pr.outputs.body }}
+        items: ${{ steps.gaps.outputs.items }}
+
     - name: Stage the verdict for the gate job
       id: handoff
       env:
@@ -89,13 +125,25 @@ runs:
         VERDICT_OUTCOME: ${{ steps.verdict.outputs.outcome }}
         RESPONSE_FILE: ${{ steps.verdict.outputs.response-file }}
         HANDOFF_DIR: ${{ inputs.handoff-dir }}
+        RUBRIC: ${{ inputs.rubric }}
+        PROOF_OUTCOME: ${{ steps.proof.outputs.outcome }}
+        PROOF_FILE: ${{ steps.proof.outputs.response-file }}
+        PR_TITLE: ${{ steps.pr.outputs.title }}
+        PR_BODY: ${{ steps.pr.outputs.body }}
       shell: bash
       run: |
         mkdir -p "$HANDOFF_DIR"
         if [ "$HAS_OVERRIDE" = "true" ]; then
           echo "status=override" >> "$GITHUB_OUTPUT"
-        elif [ "$VERDICT_OUTCOME" = "success" ]; then
+        elif [ "$VERDICT_OUTCOME" = "success" ] && [ "$PROOF_OUTCOME" != "failure" ]; then
           cp "$RESPONSE_FILE" "$HANDOFF_DIR/verdict.json"
+          if [ "$RUBRIC" = semantic ]; then
+            # Without a complete proof the first reply stays in place, which is no valid verdict and ends the job red.
+            settle() { GAPS_FILE="$RESPONSE_FILE" bash .ai-workflows/.github/scripts/policy-gate/semantic-gaps.sh "$1"; }
+            if settled="$(settle verdict)" && settle lines > "$HANDOFF_DIR/lines.md"; then
+              printf '%s\n' "$settled" > "$HANDOFF_DIR/verdict.json"
+            fi
+          fi
           echo "status=ok" >> "$GITHUB_OUTPUT"
         else
           echo "status=router-request-failed" >> "$GITHUB_OUTPUT"

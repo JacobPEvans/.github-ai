@@ -1,5 +1,5 @@
 const { expect, test } = require('bun:test');
-const { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, utimesSync, writeFileSync } = require('fs');
+const { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, utimesSync, writeFileSync } = require('fs');
 const { tmpdir } = require('os');
 const { join } = require('path');
 
@@ -7,7 +7,7 @@ const { join } = require('path');
 // rubric needs a prompt file whose checks are the ones its review names, and
 // one dogfood caller that selects it with the router alias the rubric runs on.
 const workflow = (name) => Bun.YAML.parse(readFileSync(join('.github', 'workflows', name), 'utf8'));
-const prompt = (name) => Bun.YAML.parse(readFileSync(join('.ai-llm-prompts', 'automation', `ai-workflows-${name}-review.prompt.yml`), 'utf8'));
+const prompt = (name) => Bun.YAML.parse(readFileSync(join('.ai-llm-prompts', 'automation', `ai-workflows-${name}.prompt.yml`), 'utf8'));
 const policyGate = workflow('policy-gate.yml');
 const reviewAction = Bun.YAML.parse(readFileSync(join('.github', 'actions', 'policy-gate-review', 'action.yml'), 'utf8'));
 const publishAction = Bun.YAML.parse(readFileSync(join('.github', 'actions', 'policy-gate-publish', 'action.yml'), 'utf8'));
@@ -26,7 +26,8 @@ const rubrics = {
     checks: ['credential', 'private_host_or_ip', 'internal_topology', 'incident_detail'],
   },
   semantic: {
-    prompt: 'semantic-review',
+    prompt: 'semantic-gaps',
+    list: 'gaps',
     model: 'standard',
     checks: ['claim_mismatch', 'omitted_behavior'],
   },
@@ -84,31 +85,28 @@ test('policy-gate.yml passes the selected rubric to the shared verdict action', 
 });
 
 test('leak: secret references alone pass credential while actual values still fail', () => {
-  const content = prompt('leak').messages.find(({ role }) => role === 'system').content;
+  const content = prompt('leak-review').messages.find(({ role }) => role === 'system').content;
   expect(content).toContain('Each GitHub Actions secret expression arrives already rewritten as <secret-reference:NAME>.');
   expect(content).toContain('the reference alone passes credential, including on a line such as API_KEY: <secret-reference:API_KEY>.');
   expect(content).toContain('An actual credential value in an added line still fails, including alongside such a reference.');
 });
 
 test('security: required first-party caller permissions pass while broader grants still fail', () => {
-  const content = prompt('security').messages.find(({ role }) => role === 'system').content;
+  const content = prompt('security-review').messages.find(({ role }) => role === 'system').content;
   expect(content).toContain('A caller job granting only the permissions required by a called first-party reusable workflow passes permission_widening (for example, pull-requests: write for a workflow that comments on and merges pull requests).');
   expect(content).toContain("Permissions beyond that workflow's needs, write-all, or a new write scope on an unrelated job still fail.");
 });
 
 test('semantic: promotion aggregates pass omissions while non-promotions and mismatches remain checked', () => {
-  const content = prompt('semantic').messages.find(({ role }) => role === 'system').content;
+  const content = prompt('semantic-gaps').messages.find(({ role }) => role === 'system').content;
   expect(content).toContain('For a promotion PR (head promote/<version>, base main; for example, chore(release): promote 1.2.3 to main), omitted_behavior passes for aggregated changes from already-reviewed merged PRs without requiring an itemized list.');
   expect(content).toContain('A non-promotion PR that omits a changed behavior still fails omitted_behavior, and claim_mismatch still applies to every PR.');
 });
 
 for (const [rubric, spec] of Object.entries(rubrics)) {
   test(`${rubric}: its prompt file has the expected checks`, () => {
-    const promptPath = join('.ai-llm-prompts', 'automation', `ai-workflows-${spec.prompt}.prompt.yml`);
-    expect(existsSync(promptPath)).toBe(true);
-    const config = Bun.YAML.parse(readFileSync(promptPath, 'utf8'));
-    const schema = JSON.parse(config.jsonSchema);
-    expect(schema.schema.properties.findings.items.properties.check.enum).toEqual(spec.checks);
+    const schema = JSON.parse(prompt(spec.prompt).jsonSchema);
+    expect(schema.schema.properties[spec.list ?? 'findings'].items.properties.check.enum).toEqual(spec.checks);
   });
 
   test(`${rubric}: a dogfood caller selects the rubric and its router alias`, () => {

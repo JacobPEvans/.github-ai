@@ -13,6 +13,13 @@
 # publishes one audit line to the ntfy hub instead - an escape hatch that is
 # visible, not silent.
 #
+# `semantic` asks twice: the first request lists where the title and body differ
+# from the diff, the second proves each gap from the diff without seeing the first
+# one's opinion of a sentence. A sentence the diff proves wrong is a finding. A
+# proven change that the body leaves out is written into the body, in a marked
+# section at its end that each review writes anew, and the check passes. Where the
+# token may not write, or with more than ten such changes, it stays a finding.
+#
 # Same router contract as docs-drift.yml. A failed router request is not a
 # review finding: the job fails before its last step, and the summary names the
 # error class. Only the step `Enforce the verdict` fails on a finding, so PR
@@ -75,7 +82,7 @@ on:
         description: "Completion token ceiling for the rubric call"
         type: number
         required: false
-        default: 1500
+        default: 4000
       blocking:
         description: >-
           When false (the default, advisory rollout), a failing check posts
