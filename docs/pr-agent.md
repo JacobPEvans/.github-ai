@@ -48,9 +48,9 @@ it; any other result, including no check run or an API error, fails it with
 
 This is deliberate: the workflow this replaced reported success while doing
 nothing for weeks, because "router credential not configured" was a
-skip-and-succeed path. The org ruleset runs this workflow as a required check
-on every pull request, so an outage blocks merges until the review is re-fired
-(a push or a close/reopen) once the endpoint is back.
+skip-and-succeed path. An outage fails the job. No ruleset requires this workflow,
+so the failed check is visible but does not block a merge. A push or a
+close/reopen runs the review again.
 
 ## Runner
 
@@ -96,7 +96,7 @@ verdict role is local-only. The verdict is for pull requests written by local ag
 | `LLM_ROUTER_OSS_API_KEY` | Optional Actions **secret** | A second router virtual key, scoped to the open-source role; read only on such a repo |
 
 Reusable-workflow callers pass the base URL and private-repository key, plus the
-open-source key when reviewing public repositories. The required workflow entry
+open-source key when reviewing public repositories. The entry without inputs
 reads all three values from OpenBao instead of relying on GitHub secrets.
 
 ## Central rubric
@@ -133,13 +133,13 @@ Do **not** give the caller a `concurrency:` block that repeats this workflow's
 own group. A caller sharing the reusable workflow's exact concurrency group
 produces an opaque zero-job `startup_failure` that appears nowhere in the API.
 
-## Required workflow entry
+## Entry without inputs
 
-`.github/workflows/ai-review.yml` is the input-free, secretless required entry.
+`.github/workflows/ai-review.yml` is the input-free, secretless entry, written so that a ruleset can require it.
 It retains the scope classifier, dependency-bot skip, and fork rejection, then
 reads the router credentials from OpenBao before its review step reads the pull
-request. The OpenBao role binds to this required workflow's OIDC identity, so
-the required entry runs the shared PR-Agent runner directly. The reusable
+request. The OpenBao role binds to this workflow's OIDC identity, so
+the entry runs the shared PR-Agent runner directly. The reusable
 `pr-agent.yml` remains available to existing callers, which continue to pass
 its current router secrets.
 

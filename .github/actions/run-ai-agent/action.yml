@@ -135,7 +135,7 @@ outputs:
   gateway_class:
     description: >-
       Reason class when the Claude run failed on a gateway, budget or 429
-      error. The job does not fail in that case and the result is empty. Empty
+      error. The action fails in that case and the result is empty. Empty
       otherwise.
     value: ${{ steps.report.outputs.gateway_class }}
   agent:
@@ -273,8 +273,8 @@ runs:
       if: >-
         steps.prepare.outputs.effective-agent == 'claude' ||
         steps.codex.outcome == 'failure'
-      # Failure is judged by the report step below: a gateway, budget or 429
-      # error ends the job without failing it, any other error still fails it.
+      # The steps below judge a failure: a gateway, budget or 429 error fails
+      # the action with its reason class, any other error fails it as well.
       continue-on-error: true
       uses: anthropics/claude-code-action@bbf0250c9672175517039bce8e01e0ec1dfc7b23 # v1
       env:

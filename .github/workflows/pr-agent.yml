@@ -149,7 +149,7 @@ permissions:
 # Per PULL REQUEST. GitHub keeps one running and ONE pending run per group and
 # cancels the older pending run when a newer one queues; with a per-repository
 # group, two sibling pull requests pushing inside one review window cancelled
-# the third's required check and left it blocked. A per-PR group means a
+# the third's review. A per-PR group means a
 # router outage costs one runner per open pull request for one refused
 # request, no more. cancel-in-progress stays false — a superseded head's review is
 # still queued behind the new one rather than thrown away.

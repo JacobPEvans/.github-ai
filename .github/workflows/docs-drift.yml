@@ -8,12 +8,12 @@
 # artifact, and — when the push came from a merged pull request — one sticky
 # comment on that pull request so the author sees it.
 #
-# A failed router request does not fail the job: the job summary says the
-# review was not performed, a warning is emitted, and one ops alert is sent to
-# ntfy. actions/ai-inference exposes no HTTP status, so every request failure is
-# reported as an unavailable gateway; the run log holds the detail. The job is
-# capped at ten minutes. It never reports success having checked nothing. It
-# needs a runner that can reach the router. Do not make this a required check.
+# A failed router request fails the job: the job summary says the review was not
+# performed, an error is emitted, a failed check run names the reason, and one
+# ops alert is sent to ntfy. The pull request gets no comment in that case.
+# actions/ai-inference exposes no HTTP status, so every request failure is
+# reported as an unavailable gateway; the run log holds the detail. It needs a
+# runner that can reach the router. Do not make this a required check.
 #
 # This is a reusable workflow that can be called from other repositories.
 

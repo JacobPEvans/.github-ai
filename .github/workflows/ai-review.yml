@@ -1,4 +1,4 @@
-# Org-wide AI review of every pull request, enforced via Required Workflows.
+# AI review of a pull request, as an entry that a ruleset can require.
 #
 # This entry has no inputs or secrets. It keeps the scope classifier, bot skip,
 # and fork guard, then runs the shared PR-Agent runner with the central rubric.
