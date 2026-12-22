@@ -53,6 +53,7 @@ describe('run-ai-agent prepare validation', () => {
 
     expect(result.status).toBe(0);
     expect(result.output).toContain('effective-agent=openhands');
+    expect(result.stdout).toContain('::add-mask::router.example.invalid\n');
   });
 
   it('gives every agent the local medium role when no model is set, and rejects an unknown agent', () => {
