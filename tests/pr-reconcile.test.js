@@ -31,7 +31,10 @@ function checkRun(overrides = {}) {
   };
 }
 
-function github(prData, { statuses = [], files = [] } = {}) {
+// The state after the first re-run of a head: a check that still fails now gets its fix.
+const RERUN_ONCE = { context: 'pr-reconcile-rerun', description: 'rerun 1: ci-unit' };
+
+function github(prData, { statuses = [RERUN_ONCE], files = [] } = {}) {
   const gh = createMockGithub();
   gh.rest.pulls.get.mockResolvedValue({ data: prData });
   gh.rest.pulls.updateBranch = mock().mockResolvedValue({});
@@ -553,7 +556,7 @@ describe('reconcile', () => {
 
   it('re-runs a crashed or cancelled AI review and Uses Resolve, never a CI-fix dispatch, twice per head', async () => {
     process.env.CI_FIX_WORKFLOW = 'openhands-ci-fix.yml';
-    for (const check of [checkRun({ name: 'gate / Code review / Review the diff', conclusion: 'cancelled' }), checkRun({ name: 'shared-gate / Uses Resolve' })]) {
+    for (const check of [checkRun({ name: 'gate / Code review / Review the diff', conclusion: 'cancelled' }), checkRun({ name: 'openhands / openhands/review' }), checkRun({ name: 'shared-gate / Uses Resolve' })]) {
       const gh = github(pr(), { statuses: [{ context: 'pr-reconcile-rerun', description: 'rerun 1: x' }] });
       gh.paginate.mockResolvedValueOnce([check]);
       const [event] = await run({ github: gh, context: createMockContext(), core });
@@ -816,20 +819,18 @@ describe('reconcile', () => {
     expect(event).toMatchObject({ action: 'ci-fix', outcome: 'ci-fix-dispatched' });
   });
 
-  it('re-runs a check that still fails at a head where a fix was already dispatched', async () => {
+  it('re-runs every failed run once per head before a fix, except a check with a newer run of its name', async () => {
     process.env.CI_FIX_WORKFLOW = 'openhands-ci-fix.yml';
-    process.env.FIXER_VERSION = 'abcdef1234';
-    const statuses = [{ context: 'pr-reconcile', description: 'ci-fix @0000000' }];
-    const first = github(pr(), { statuses });
-    first.paginate.mockResolvedValueOnce([checkRun({ name: 'ci-unit' })]);
-    let [event] = await run({ github: first, context: createMockContext(), core });
-    expect(event).toMatchObject({ action: 'ci-fix', outcome: 'rerun', check: 'ci-unit' });
-    expect(first.rest.actions.createWorkflowDispatch).not.toHaveBeenCalled();
-
-    const again = github(pr(), { statuses: [...statuses, { context: 'pr-reconcile-rerun', description: 'rerun 1: ci-unit' }] });
-    again.paginate.mockResolvedValueOnce([checkRun({ name: 'ci-unit' })]);
-    [event] = await run({ github: again, context: createMockContext(), core });
-    expect(event).toMatchObject({ action: 'ci-fix', outcome: 'ci-fix-dispatched' });
+    const failed = (id, name, run_id) => checkRun({ id, name, details_url: `https://github.com/test-owner/test-repo/actions/runs/${run_id}` });
+    const gh = github(pr(), { statuses: [] });
+    gh.paginate.mockResolvedValueOnce([
+      failed(1, 'ci-unit', 10), failed(2, 'ci-lint', 10), failed(3, 'disclosure', 20),
+      failed(4, 'AI Merge Gate', 30), { ...failed(5, 'AI Merge Gate', 40), conclusion: 'success' },
+    ]);
+    const [event] = await run({ github: gh, context: createMockContext(), core });
+    expect(gh.rest.actions.reRunWorkflowFailedJobs.mock.calls.map((c) => c[0].run_id)).toEqual([10, 20]);
+    expect(gh.rest.actions.createWorkflowDispatch).not.toHaveBeenCalled();
+    expect(event).toMatchObject({ action: 'ci-fix', outcome: 'rerun', check: 'ci-lint' });
   });
 
   it('dispatches again at the same head once the recorded CI fix is six hours old', async () => {
