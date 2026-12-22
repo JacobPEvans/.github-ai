@@ -63,6 +63,7 @@ test('the publish action runs its steps in order under these conditions', () => 
     ['Create the per-rubric workspace', undefined],
     ['Validate the verdict', "inputs.verdict-status == 'ok'"],
     ['Settle the verdict state', undefined],
+    ['Complete the description', "inputs.rubric == 'semantic' && steps.state.outputs.state == 'ok'"],
     ['Report gateway unavailability', "steps.state.outputs.state == 'router-request-failed' || steps.state.outputs.state == 'invalid-response' || steps.state.outputs.state == 'truncated-response'"],
     ['Render the verdict', "steps.state.outputs.state == 'ok' || steps.state.outputs.state == 'override'"],
     ['Post sticky comment', "${{ !cancelled() && (success() || steps.gateway.outcome == 'failure') }}"],
