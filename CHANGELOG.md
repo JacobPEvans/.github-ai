@@ -5,6 +5,25 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/),
 and this project adheres to [Semantic Versioning](https://semver.org/).
 
+## [4.7.0](https://github.com/JacobPEvans/.github-ai/compare/v4.6.0...v4.7.0) (2026-12-22)
+
+
+### Features
+
+* **openhands:** request the repository-scoped write role ([#454](https://github.com/JacobPEvans/.github-ai/issues/454)) ([d4d958a](https://github.com/JacobPEvans/.github-ai/commit/d4d958a72d59516928a2b1408913db7e3ac87e42))
+* **policy-gate:** prove each semantic gap and complete the description ([#470](https://github.com/JacobPEvans/.github-ai/issues/470)) ([2222f40](https://github.com/JacobPEvans/.github-ai/commit/2222f40bb03a194d7af081be45d4819bf97bdf41))
+* **runner:** build one runner image with the tools of the review jobs ([#467](https://github.com/JacobPEvans/.github-ai/issues/467)) ([5f97f13](https://github.com/JacobPEvans/.github-ai/commit/5f97f1359ab1ff92a93f5089de999636b3a93c2b))
+
+
+### Bug Fixes
+
+* **runner-image:** add envsubst and node ([#471](https://github.com/JacobPEvans/.github-ai/issues/471)) ([dea378b](https://github.com/JacobPEvans/.github-ai/commit/dea378b4a8965bf08e81791777cc1bb161e57ba0))
+
+
+### CI
+
+* **learning-gate:** start the gate by hand ([#468](https://github.com/JacobPEvans/.github-ai/issues/468)) ([5a297fc](https://github.com/JacobPEvans/.github-ai/commit/5a297fc6cdfc5063d3ef6134dc7d75e682a0c050))
+
 ## [4.6.0](https://github.com/JacobPEvans/.github-ai/compare/v4.5.0...v4.6.0) (2026-12-22)
 
 
