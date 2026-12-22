@@ -14,6 +14,17 @@
       "exit_code": 0
     },
     {
+      "name": "label run repeats an earlier pass",
+      "passed": true,
+      "results": ["skipped", "skipped", "skipped", "skipped", "skipped"],
+      "exit_code": 0
+    },
+    {
+      "name": "no review ran and none passed before",
+      "results": ["skipped", "skipped", "skipped", "skipped", "skipped"],
+      "exit_code": 1
+    },
+    {
       "name": "failure",
       "results": ["failure", "success", "success", "success", "success"],
       "exit_code": 1

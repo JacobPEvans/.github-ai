@@ -36,10 +36,10 @@ on:
         description: Org gitleaks-action license key; the scan fails closed without it.
         required: false
 
-# Other label events leave verdicts unchanged, so they skip reviews and avoid cancelling in-flight work.
+# A label that overrides nothing changes no verdict: its run waits for the run before it instead of cancelling it.
 concurrency:
-  group: ai-merge-gate-${{ github.repository }}-${{ github.event.pull_request.number || github.run_id }}${{ ((github.event.action == 'labeled' || github.event.action == 'unlabeled') && !contains(fromJSON('["policy-gate-override","leak-review-override","security-review-override","semantic-review-override","code-review-override"]'), github.event.label.name)) && format('-ignored-{0}', github.run_id) || '' }}
-  cancel-in-progress: true
+  group: ai-merge-gate-${{ github.repository }}-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ !endsWith(github.event.action, 'labeled') || endsWith(github.event.label.name, '-override') }}
 
 permissions:
   checks: read
@@ -49,7 +49,8 @@ permissions:
 jobs:
   gitleaks:
     name: Gitleaks secret scan
-    if: github.event.action != 'closed' && !((github.event.action == 'labeled' || github.event.action == 'unlabeled') && !contains(fromJSON('["policy-gate-override","leak-review-override","security-review-override","semantic-review-override","code-review-override"]'), github.event.label.name))
+    needs: router
+    if: needs.router.outputs.passed == 'false'
     # Needs no router or OpenBao: a hosted runner keeps it from queueing behind the self-hosted review pool.
     runs-on: ubuntu-24.04
     timeout-minutes: 5
@@ -72,14 +73,32 @@ jobs:
 
   router:
     name: Review router availability
-    if: github.event.action != 'closed' && !((github.event.action == 'labeled' || github.event.action == 'unlabeled') && !contains(fromJSON('["policy-gate-override","leak-review-override","security-review-override","semantic-review-override","code-review-override"]'), github.event.label.name))
+    if: github.event.action != 'closed'
     # Needs no router or OpenBao: a hosted runner keeps it from queueing behind the self-hosted review pool.
     runs-on: ubuntu-24.04
     timeout-minutes: 2
-    permissions: {}
+    permissions:
+      checks: read
     outputs:
       available: ${{ steps.probe.outputs.available }}
+      passed: ${{ steps.verdict.outputs.passed }}
     steps:
+      # GitHub judges a required check by the newest run of its workflow, so the run of a label that overrides
+      # nothing repeats the pass this commit already has. Without one it reviews like any other run.
+      - id: verdict
+        env:
+          GH_TOKEN: ${{ github.token }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+          REPEATS: ${{ endsWith(github.event.action, 'labeled') && !endsWith(github.event.label.name, '-override') }}
+        run: |
+          set -euo pipefail
+          last=""
+          if [[ "$REPEATS" == "true" ]]; then
+            last=$(gh api --paginate "repos/$GITHUB_REPOSITORY/commits/$HEAD_SHA/check-runs?filter=all&per_page=100" \
+              --jq '.check_runs[] | select(.app.slug == "github-actions" and (.name | endswith(" / AI Merge Gate")) and (.conclusion == "success" or .conclusion == "failure")) | [.completed_at, .conclusion] | @tsv' \
+              | sort | tail -n 1 | cut -f 2)
+          fi
+          echo "passed=$([[ "$last" == "success" ]] && echo true || echo false)" >> "$GITHUB_OUTPUT"
       - id: probe
         env:
           LLM_ROUTER_BASE_URL: ${{ secrets.LLM_ROUTER_BASE_URL }}
@@ -96,7 +115,7 @@ jobs:
   leak:
     name: Leak review
     needs: router
-    if: needs.router.outputs.available == 'true' && !github.event.repository.private
+    if: needs.router.outputs.passed == 'false' && needs.router.outputs.available == 'true' && !github.event.repository.private
     uses: ./.github/workflows/policy-gate.yml
     permissions:
       contents: read
@@ -117,7 +136,7 @@ jobs:
   security:
     name: Security review
     needs: router
-    if: needs.router.outputs.available == 'true'
+    if: needs.router.outputs.passed == 'false' && needs.router.outputs.available == 'true'
     uses: ./.github/workflows/policy-gate.yml
     permissions:
       contents: read
@@ -136,7 +155,7 @@ jobs:
   semantic:
     name: Semantic review
     needs: router
-    if: needs.router.outputs.available == 'true'
+    if: needs.router.outputs.passed == 'false' && needs.router.outputs.available == 'true'
     uses: ./.github/workflows/policy-gate.yml
     permissions:
       contents: read
@@ -156,7 +175,7 @@ jobs:
   code:
     name: Code review
     needs: router
-    if: needs.router.outputs.available == 'true'
+    if: needs.router.outputs.passed == 'false' && needs.router.outputs.available == 'true'
     uses: ./.github/workflows/policy-gate.yml
     permissions:
       contents: read
@@ -174,11 +193,12 @@ jobs:
 
   size:
     name: PR size
-    if: github.event.action != 'closed' && !((github.event.action == 'labeled' || github.event.action == 'unlabeled') && !contains(fromJSON('["policy-gate-override","leak-review-override","security-review-override","semantic-review-override","code-review-override"]'), github.event.label.name))
+    needs: router
+    if: needs.router.outputs.passed == 'false'
     uses: ./.github/workflows/pr-size-gate.yml
 
   gate:
-    # The router job is skipped only for an event that starts no review. GitHub counts a skipped job as a passed
+    # The router job is skipped only for a closed pull request. GitHub counts a skipped job as a passed
     # required check and shows its name unevaluated, so the name must differ from the required one in both forms.
     name: ${{ needs.router.result == 'skipped' && 'No review for this event' || 'AI Merge Gate' }}
     if: always() && needs.router.result != 'skipped'
@@ -190,6 +210,7 @@ jobs:
       checks: read
       contents: read
     env:
+      PASSED: ${{ needs.router.outputs.passed }}
       REPO_PRIVATE: ${{ github.event.repository.private }}
       GITLEAKS_RESULT: ${{ needs.gitleaks.result }}
       LEAK_RESULT: ${{ needs.leak.result }}
@@ -221,6 +242,10 @@ jobs:
       - name: Enforce scan and review conclusions
         run: |
           set -euo pipefail
+          if [[ "$PASSED" == "true" ]]; then
+            echo "This commit already passed; the label changes no verdict."
+            exit 0
+          fi
           if [[ "$REPO_PRIVATE" == "true" && "$LEAK_RESULT" == "skipped" ]]; then
             LEAK_RESULT=success
           fi
