@@ -47,6 +47,7 @@ jobs:
         id: bao
         run: |
           test -n "${OPENBAO_ADDR:-}" || { echo "::error::OPENBAO_ADDR is not set on this runner" >&2; exit 1; }
+          echo "::add-mask::$OPENBAO_ADDR"
           echo "addr=$OPENBAO_ADDR" >> "$GITHUB_OUTPUT"
 
       - name: Log in to OpenBao
