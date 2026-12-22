@@ -85,7 +85,7 @@ on:
       GH_APP_CLAUDE_BOT_PRIVATE_KEY:
         description: >-
           Private key of the Claude bot App. Mints the token that posts the
-          neutral check run on a gateway failure. Without it the gateway path
+          failed check run on a gateway failure. Without it the gateway path
           fails the job.
         required: false
 
@@ -168,7 +168,7 @@ jobs:
           custom-headers: "x-langfuse-trace-name: docs-drift"
 
       # A reply with no valid docs-drift JSON object is reported like a failed
-      # request (neutral plus alert), never rendered and never passed.
+      # request (failed check plus alert), never rendered and never passed.
       - name: Parse drift response
         id: parse
         if: steps.drift.outcome == 'success'
@@ -197,8 +197,6 @@ jobs:
         env:
           NTFY_BASE_URL: ${{ secrets.NTFY_BASE_URL }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
-          # Advisory: neutral.
-          CONCLUSION: neutral
           GITHUB_TOKEN: ${{ steps.check-token.outputs.token }}
           CHECK_TOKEN_CAUSE: ${{ secrets.GH_APP_CLAUDE_BOT_PRIVATE_KEY == '' && 'GH_APP_CLAUDE_BOT_PRIVATE_KEY is not set' || 'the mint step failed' }}
           CHECK_HEAD_SHA: ${{ github.sha }}
@@ -216,9 +214,11 @@ jobs:
         run: bash .ai-workflows/.github/scripts/docs-drift/render.sh
 
       - name: Job summary
+        if: ${{ !cancelled() }}
         run: cat docs-drift.md >> "$GITHUB_STEP_SUMMARY"
 
       - name: Upload report
+        if: ${{ !cancelled() }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: docs-drift-${{ github.run_id }}

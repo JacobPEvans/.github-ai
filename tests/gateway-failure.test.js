@@ -177,26 +177,25 @@ describe('verdict truncation', () => {
 });
 
 describe('gateway failure report', () => {
-  it('advisory: posts a neutral check run on the head commit and exits 0', () => {
+  it('posts a failed check run on the head commit and exits 1 by default', () => {
     const r = report({});
-    expect(r.exitCode).toBe(0);
+    expect(r.exitCode).toBe(1);
     expect(r.summary).toBe('AI review not performed: gateway unavailable (rate-limited)\n');
-    expect(r.stdout).toContain('::warning::demo: AI review not performed');
+    expect(r.stdout).toContain('::error::demo: AI review not performed');
     expect(r.request.name).toBe('demo: AI review not performed');
     expect(r.request.head_sha).toBe('abc123');
-    expect(r.request.conclusion).toBe('neutral');
+    expect(r.request.conclusion).toBe('failure');
     expect(r.request.status).toBe('completed');
     expect(r.request.output.summary).toBe('gateway unavailable (rate-limited)');
   });
 
   it('uses CHECK_NAME when the caller supplies a stable name', () => {
     const r = report({ CHECK_NAME: 'security-review' });
-    expect(r.exitCode).toBe(0);
     expect(r.request.name).toBe('security-review');
   });
 
-  it('advisory: reports an agent time bound as a neutral check run', () => {
-    const r = report({}, { reason: 'agent-time-bound' });
+  it('CONCLUSION=neutral: reports an agent time bound as a neutral check run and exits 0', () => {
+    const r = report({ CONCLUSION: 'neutral' }, { reason: 'agent-time-bound' });
     expect(r.exitCode).toBe(0);
     expect(r.request.head_sha).toBe('abc123');
     expect(r.request.conclusion).toBe('neutral');
@@ -206,16 +205,7 @@ describe('gateway failure report', () => {
   it('uses CHECK_SUMMARY verbatim in the posted check run', () => {
     const summary = 'time-bound: "no review"\\produced';
     const r = report({ CHECK_SUMMARY: summary });
-    expect(r.exitCode).toBe(0);
     expect(r.request.output.summary).toBe(summary);
-  });
-
-  it('blocking or required: CONCLUSION=failure posts a neutral check run and exits 1', () => {
-    const r = report({ CONCLUSION: 'failure' });
-    expect(r.exitCode).toBe(1);
-    expect(r.request.conclusion).toBe('neutral');
-    expect(r.stdout).toContain('::error::demo: AI review not performed');
-    expect(r.stdout).toContain('failing closed on a gateway failure');
   });
 
   it('names the Claude bot App checks: write need when the check run is refused with 403', () => {
@@ -225,16 +215,16 @@ describe('gateway failure report', () => {
     expect(r.stdout).toContain('Claude bot App needs checks: write');
   });
 
-  it('advisory: warns and names the cause when no App token exists, and exits 0', () => {
-    const r = report({ GITHUB_TOKEN: '', CHECK_TOKEN_CAUSE: 'GH_APP_CLAUDE_BOT_PRIVATE_KEY is not set' });
+  it('CONCLUSION=neutral: warns and names the cause when no App token exists, and exits 0', () => {
+    const r = report({ CONCLUSION: 'neutral', GITHUB_TOKEN: '', CHECK_TOKEN_CAUSE: 'GH_APP_CLAUDE_BOT_PRIVATE_KEY is not set' });
     expect(r.exitCode).toBe(0);
     expect(r.stdout).toContain('::warning::demo: cannot post the check run: no Claude bot App token (GH_APP_CLAUDE_BOT_PRIVATE_KEY is not set)');
     expect(r.summary).toBe('AI review not performed: gateway unavailable (rate-limited)\n');
     expect(r.request).toBeUndefined();
   });
 
-  it('blocking or required: stays red and names the cause when no App token exists', () => {
-    const r = report({ CONCLUSION: 'failure', GITHUB_TOKEN: '', CHECK_TOKEN_CAUSE: 'GH_APP_CLAUDE_BOT_PRIVATE_KEY is not set' });
+  it('stays red and names the cause when no App token exists', () => {
+    const r = report({ GITHUB_TOKEN: '', CHECK_TOKEN_CAUSE: 'GH_APP_CLAUDE_BOT_PRIVATE_KEY is not set' });
     expect(r.exitCode).toBe(1);
     expect(r.stdout).toContain('::error::demo: cannot post the check run: no Claude bot App token (GH_APP_CLAUDE_BOT_PRIVATE_KEY is not set)');
     expect(r.request).toBeUndefined();
@@ -252,22 +242,15 @@ describe('gateway failure report', () => {
     expect(r.stdout).toContain('NTFY_BASE_URL not configured; skipping the ops alert.');
   });
 
-  it('truncated: reports the completion ceiling, never the gateway, as a neutral check run', () => {
+  it('truncated: reports the completion ceiling, never the gateway', () => {
     const r = report({}, { reason: 'truncated-response' });
-    expect(r.exitCode).toBe(0);
-    expect(r.summary).toBe('AI review reply was truncated at the completion ceiling\n');
-    expect(r.stdout).toContain('::warning::demo: AI review reply was truncated at the completion ceiling');
-    expect(r.stdout).not.toContain('gateway unavailable');
-    expect(r.request.conclusion).toBe('neutral');
-    expect(r.request.output.summary).toBe('AI review reply was truncated at the completion ceiling');
-  });
-
-  it('truncated and blocking: fails closed and names the truncated verdict', () => {
-    const r = report({ CONCLUSION: 'failure' }, { reason: 'truncated-response' });
     expect(r.exitCode).toBe(1);
+    expect(r.summary).toBe('AI review reply was truncated at the completion ceiling\n');
     expect(r.stdout).toContain('::error::demo: AI review reply was truncated at the completion ceiling');
-    expect(r.stdout).toContain('failing closed on a truncated verdict');
     expect(r.stdout).not.toContain('gateway unavailable');
+    expect(r.stdout).toContain('failing on a truncated verdict');
+    expect(r.request.conclusion).toBe('failure');
+    expect(r.request.output.summary).toBe('AI review reply was truncated at the completion ceiling');
   });
 });
 
@@ -335,7 +318,7 @@ describe('gateway wiring in the workflows', () => {
     expect(claude.env.CLAUDE_CODE_EFFORT_LEVEL).toBe('medium');
   });
 
-  it('policy-gate: blocking maps to a failure conclusion, and the sticky notice still posts', () => {
+  it('policy-gate: a gateway failure fails the job, and the sticky notice still posts', () => {
     const workflow = load('policy-gate.yml');
     const job = workflow.jobs.gate;
     expect(job.if).toBe('${{ !cancelled() }}');
@@ -343,8 +326,7 @@ describe('gateway wiring in the workflows', () => {
     const gateway = actionStep(action, 'Report gateway unavailability');
     const mint = actionStep(action, 'Mint the check-run token');
     const verdict = actionStep(action, 'Post the verdict check run');
-    expect(gateway.env.CONCLUSION).toContain("inputs.blocking == 'true' && 'failure'");
-    expect(gateway.env.CONCLUSION).toContain("'neutral'");
+    expect(gateway.env.CONCLUSION).toBeUndefined();
     expect(gateway.env.CHECK_NAME).toBe("${{ inputs.rubric == 'policy' && 'policy-gate' || format('{0}-review', inputs.rubric) }}");
     const slug = '${{ steps.check-token.outputs.app-slug }}';
     const appId = '${{ inputs.gh-app-claude-bot-id }}';
@@ -375,24 +357,23 @@ describe('gateway wiring in the workflows', () => {
     expect(job.permissions).toBeUndefined();
   });
 
-  it('docs-drift is advisory: neutral, and the check run uses the App token, not a caller grant', () => {
+  it('docs-drift: a gateway failure fails the job after its report is kept, and the check run uses the App token, not a caller grant', () => {
     const job = load('docs-drift.yml').jobs.drift;
-    expect(step(job, 'Report gateway unavailability').env.CONCLUSION).toBe('neutral');
+    expect(step(job, 'Report gateway unavailability').env.CONCLUSION).toBeUndefined();
+    expect(step(job, 'Upload report').if).toBe('${{ !cancelled() }}');
     expect(step(job, 'Mint the check-run token').with['permission-checks']).toBe('write');
     expect(job.permissions).toEqual({ contents: 'read' });
   });
 
-  it('pr-agent: a gateway failure passes the job and reports neutral; it never blocks a merge', () => {
+  it('pr-agent: a gateway failure is reported and fails the job', () => {
     const workflow = load('pr-agent.yml');
     const job = workflow.jobs['pr-agent'];
     expect(job.permissions.checks).toBeUndefined();
     const report = step(job, 'Report gateway unavailability');
     expect(report.if).toContain("always() && hashFiles('gateway-reason.txt')");
-    expect(report['continue-on-error']).toBe(true);
-    expect(report.env.CONCLUSION).toBe('neutral');
+    expect(report['continue-on-error']).toBeUndefined();
+    expect(report.env.CONCLUSION).toBeUndefined();
     expect(step(job, 'Mint the check-run token').if).toContain("always() && hashFiles('gateway-reason.txt')");
-    const runner = readFileSync(join('.github', 'scripts', 'pr-agent', 'run.sh'), 'utf8');
-    expect(runner).toMatch(/gateway-reason\.txt\n\s+echo "::warning::.*\n\s+exit 0/);
   });
 
   it('no callee grants checks: write; the callee GITHUB_TOKEN permissions stay as on main', () => {
@@ -473,12 +454,14 @@ describe('gateway wiring in the workflows', () => {
     }
   });
 
-  it('release notes end neutral on an unavailable agent, and only the deadline is reported there', () => {
+  it('release notes fail on an unavailable agent, and only the deadline is reported there', () => {
     const script = readFileSync(
       join('.github', 'scripts', 'release-notes', 'agent-unavailable.sh'),
       'utf8',
     );
     expect(script).toContain('report "$JOB_NAME" deadline-exceeded');
     expect(script).not.toMatch(/report "\$JOB_NAME" "\$GATEWAY_CLASS"/);
+    const agent = Bun.YAML.parse(readFileSync(join('.github', 'actions', 'run-ai-agent', 'action.yml'), 'utf8'));
+    expect(actionStep(agent, 'Report gateway unavailability').env.CONCLUSION).toBeUndefined();
   });
 });

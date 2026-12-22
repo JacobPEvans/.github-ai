@@ -140,29 +140,26 @@ print(runs[0].get("conclusion") or "" if runs else "")
 for tool in $tools; do
   echo "::group::pr-agent $tool"
   run_tool "$tool"
-  # One retry for the fast gateway classes only: it fits inside the 5-minute
-  # cap, while a timed-out ladder walk does not.
-  if failed && [[ "$(gateway_reason)" =~ ^(connection|rate-limited)$ ]]; then
-    sleep 15
+  # Retries are for fast gateway failures only: they fit inside the job cap,
+  # while a second walk of the router's ladder does not.
+  for delay in 15 30; do
+    if ! failed || ! [[ "$(gateway_reason)" =~ ^(connection|rate-limited|gateway-error)$ ]] ||
+      [ "$SECONDS" -gt $(( JOB_TIMEOUT_MINUTES * 30 )) ]; then
+      break
+    fi
+    sleep "$delay"
     run_tool "$tool"
-  fi
+  done
   echo "::endgroup::"
   if failed; then
-    # A router, budget or 429 failure is not a review finding, so it never
-    # blocks a merge: the job passes and the following steps post a neutral
-    # "AI review not performed" check run and an ops alert. The remaining tools
-    # would hit the same refusal, so they are not run.
+    # A router, budget or 429 failure is not a review finding: the job fails and
+    # the following steps post an "AI review not performed" check run and an ops
+    # alert. The remaining tools would hit the same refusal, so they are not run.
     reason="$(gateway_reason)"
-    # Verdict mode has no verdict to gate on, so a gateway failure fails closed.
-    if [ -n "$reason" ] && [ "${VERDICT:-false}" = "true" ]; then
+    if [ -n "$reason" ]; then
       echo "$reason" > gateway-reason.txt
       echo "::error::pr-agent $tool: router gateway failure ($reason); review not performed."
       exit 1
-    fi
-    if [ -n "$reason" ]; then
-      echo "$reason" > gateway-reason.txt
-      echo "::warning::pr-agent $tool: router gateway failure ($reason); review not performed."
-      exit 0
     fi
     echo "::error::pr-agent $tool failed; nothing was posted."
     exit 1

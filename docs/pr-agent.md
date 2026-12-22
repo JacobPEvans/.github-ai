@@ -20,8 +20,10 @@ release pull requests, or a provenance footer.
 
 A router, budget or rate-limit failure is not a review finding. When
 `gateway-failure.sh classify` names a class (including `router-refused`, a 401
-or 403 refusal of the router key), the job passes and posts a neutral "AI
-review not performed" check run and an ops alert. The job is capped
+or 403 refusal of the router key), the job fails and posts a failed "AI
+review not performed" check run and an ops alert. The `connection`, `rate-limited`
+and `gateway-error` classes are retried first, after 15 and then 30 seconds,
+while less than half of the job cap is used. The job is capped
 (`timeout_minutes`, five by default), and the router role's fallback ladder
 absorbs load. Any other
 model error fails the job rather than being swallowed: PR-Agent 0.45.0's
@@ -42,8 +44,7 @@ In verdict mode (`verdict: true`) the outcome maps to the job result:
 `success` or `neutral` on the `PR Agent - Review` check passes the job and
 prints `PR Agent verdict: <conclusion>`; `failure` (changes required) fails
 it; any other result, including no check run or an API error, fails it with
-`PR Agent verdict was not published` and the HTTP status. A router gateway
-failure also fails the job in verdict mode, because no verdict means no merge.
+`PR Agent verdict was not published` and the HTTP status.
 
 This is deliberate: the workflow this replaced reported success while doing
 nothing for weeks, because "router credential not configured" was a

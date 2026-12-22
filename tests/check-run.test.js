@@ -236,7 +236,7 @@ describe('shared check-run helper', () => {
 });
 
 describe('gateway outage recovery sequence', () => {
-  it('posts neutral for a blocking outage, then PATCHes the same check run on recovery', () => {
+  it('posts a failure for an outage, then PATCHes the same check run on recovery', () => {
     const w = workdir();
     const outage = invoke(w, gatewayScript, ['report', 'security-review', 'router-request-failed'], {
       extraEnv: { GITHUB_TOKEN: 'gh-test-token', CHECK_NAME: 'security-review', CONCLUSION: 'failure' },
@@ -251,7 +251,7 @@ describe('gateway outage recovery sequence', () => {
     expect(initialWrite.method).toBe('POST');
     expect(initialWrite.path).toBe('repos/dryvist/example/check-runs');
     expect(initialWrite.body.name).toBe('security-review');
-    expect(initialWrite.body.conclusion).toBe('neutral');
+    expect(initialWrite.body.conclusion).toBe('failure');
     expect(recovered.exitCode).toBe(0);
     expect(recoveryWrite.method).toBe('PATCH');
     expect(recoveryWrite.path).toBe('repos/dryvist/example/check-runs/999');
