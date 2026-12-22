@@ -116,16 +116,28 @@ test('run.sh retries a connection failure once and continues after success', () 
   expect(run.gatewayReason).toBeUndefined();
 });
 
-test('run.sh does not retry a timeout-class failure', () => {
+test('run.sh fails on a timeout-class failure without a retry', () => {
   const failedTimeout = [
     '2026-09-19 20:07:54.285 | ERROR | pr_agent.agent.pr_agent:_handle_request:184 - Failed to process the command.',
     'litellm.Timeout: APITimeoutError - Request timed out. timeout value=90.0',
   ].join('\n');
   const run = runWithDockerSequence([failedTimeout]);
-  expect(run.result.exitCode).toBe(0);
+  expect(run.result.exitCode).toBe(1);
   expect(run.callCount).toBe(1);
   expect(run.sleepCalls).toEqual([]);
   expect(run.gatewayReason).toBe('timeout');
+});
+
+test('run.sh fails with the reason when a gateway error outlasts both retries', () => {
+  const failedGateway = [
+    '2026-09-19 20:07:54.285 | ERROR | pr_agent.agent.pr_agent:_handle_request:184 - Failed to process the command.',
+    'litellm.BadGatewayError: OpenAIException - Error code: 502',
+  ].join('\n');
+  const run = runWithDockerSequence([failedGateway, failedGateway, failedGateway]);
+  expect(run.result.exitCode).toBe(1);
+  expect(run.callCount).toBe(3);
+  expect(run.sleepCalls).toEqual(['15', '30']);
+  expect(run.gatewayReason).toBe('gateway-error');
 });
 
 test('run.sh gives PR-Agent exactly one request per model call', () => {

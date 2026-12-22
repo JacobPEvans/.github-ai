@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # Router refusals, gateway and budget failures are not review findings. A job that hits
-# one says so four ways: a job-summary line, an annotation, a neutral check run on the
-# head commit with the reason in its output, and an optional ntfy ops alert. A blocking
-# or required caller still fails closed; the check run itself always stays neutral.
+# one says so four ways: a job-summary line, an annotation, a failed check run on the
+# head commit with the reason in its output, and an optional ntfy ops alert. The job fails
+# too, unless the caller sets CONCLUSION=neutral for a bound of its own, such as a deadline.
 #
 #   gateway-failure.sh classify <file|->      print the reason class, or nothing
 #   gateway-failure.sh truncated <file>       print truncated when a verdict file is cut off
@@ -13,7 +13,7 @@
 # failing on a length finish reason as before.
 #
 # report reads:
-#   CONCLUSION        neutral (default) or failure (blocking or required; job exit only)
+#   CONCLUSION        failure (default) or neutral; sets the check run and the job exit
 #   GITHUB_TOKEN      Claude bot App installation token with checks: write, minted by
 #                     the caller. The callee's own GITHUB_TOKEN is never used for this.
 #   CHECK_TOKEN_CAUSE why no token exists (key not set, mint failed); named in the error
@@ -27,8 +27,8 @@
 #   RUN_URL           optional: appended to the alert body
 #
 # Exit status: 1 when the check run cannot be created (a 403 or other API error, or
-# no token on a blocking or required caller), and 1 whenever CONCLUSION is failure.
-# A missing grant never looks green. An advisory caller (CONCLUSION=neutral) with no
+# no token when CONCLUSION is failure), and 1 whenever CONCLUSION is failure.
+# A missing grant never looks green. A caller with CONCLUSION=neutral and no
 # token warns and exits 0: the summary, annotation and ops alert still carry the reason.
 set -euo pipefail
 
@@ -74,7 +74,7 @@ create_check() {
       echo "::error::$job: cannot post the check run: no Claude bot App token (${CHECK_TOKEN_CAUSE:-unknown cause})"
       return 1
     fi
-    # Advisory: the summary, annotation and ops alert already carry the reason.
+    # Neutral: the summary, annotation and ops alert already carry the reason.
     echo "::warning::$job: cannot post the check run: no Claude bot App token (${CHECK_TOKEN_CAUSE:-unknown cause})"
     return 0
   fi
@@ -96,7 +96,7 @@ create_check() {
     CHECK_APP_SLUG="${CHECK_APP_SLUG:-}" \
     CHECK_APP_ID="${CHECK_APP_ID:-}" \
     bash "$(dirname -- "${BASH_SOURCE[0]}")/check-run.sh" \
-      upsert "$check_name" neutral "AI review not performed" "$summary" 2>&1)"; then
+      upsert "$check_name" "$conclusion" "AI review not performed" "$summary" 2>&1)"; then
     if [ -n "$response" ]; then
       printf '%s\n' "$response"
     fi
@@ -131,7 +131,7 @@ send_alert() {
 }
 
 report() {
-  local job="$1" reason="$2" line cause conclusion="${CONCLUSION:-neutral}" check_status=0
+  local job="$1" reason="$2" line cause conclusion="${CONCLUSION:-failure}" check_status=0
   if [ "$reason" = truncated-response ] || [ "$reason" = truncated ]; then
     line="AI review reply was truncated at the completion ceiling"
     cause="a truncated verdict"
@@ -152,7 +152,7 @@ report() {
     return "$check_status"
   fi
   if [ "$conclusion" = failure ]; then
-    echo "::error::$job is blocking or required; failing closed on $cause."
+    echo "::error::$job: failing on $cause."
     return 1
   fi
   return 0

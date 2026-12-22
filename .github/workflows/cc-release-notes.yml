@@ -48,8 +48,8 @@ on:
       GH_APP_CLAUDE_BOT_PRIVATE_KEY:
         description: >-
           Private key of the Claude bot App. Mints the token that posts the
-          neutral check run when the agent hits the deadline. Without it the
-          job fails, and names the missing key.
+          failed check run when the agent hits the deadline. Without it the
+          job still fails, and names the missing key.
         required: false
 
 permissions:
@@ -114,8 +114,6 @@ jobs:
       contents: read
       pull-requests: read
     timeout-minutes: ${{ github.event_name == 'pull_request' && 5 || 30 }}
-    outputs:
-      neutral: ${{ steps.unavailable.outputs.neutral }}
     steps:
       - name: Checkout repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
@@ -177,28 +175,25 @@ jobs:
           codex_version: ${{ vars.GH_ACTION_AI_CODEX_VERSION }}
           allowed_bots: "github-actions,${{ needs.check-eligibility.outputs.release_bot_bare }}"
 
-      # A gateway, budget or 429 failure, or the 3-minute bound, ends this job
-      # neutrally with the summary line and an ops alert. Any other failure fails it.
+      # A gateway, budget or 429 failure, or the 3-minute bound, fails this job
+      # with the summary line and an ops alert. Any other failure fails it too.
       # The agent job holds no App key, so no check run is posted from here.
       - name: Report an unavailable agent
         id: unavailable
-        if: always() && steps.clock.outcome == 'success' && (steps.agent.outcome != 'success' || steps.agent.outputs.gateway_class != '')
+        if: always() && steps.clock.outcome == 'success' && steps.agent.outcome != 'success'
         env:
-          AGENT_OUTCOME: ${{ steps.agent.outcome }}
           GATEWAY_CLASS: ${{ steps.agent.outputs.gateway_class }}
           STARTED: ${{ steps.clock.outputs.started }}
           DEADLINE_SECONDS: "180"
           JOB_NAME: ${{ github.workflow }}
           NTFY_BASE_URL: ${{ secrets.NTFY_BASE_URL }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
-          # Advisory: neutral.
-          CONCLUSION: neutral
           CHECK_TOKEN_CAUSE: agent jobs hold no App key
           CHECK_HEAD_SHA: ${{ needs.check-eligibility.outputs.head_sha }}
         run: bash .ai-workflows/.github/scripts/release-notes/agent-unavailable.sh
 
       - name: Upload release highlights
-        if: steps.unavailable.outputs.neutral != 'true' && steps.agent.outcome == 'success'
+        if: steps.agent.outcome == 'success'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: release-highlights-${{ github.run_id }}
@@ -227,7 +222,7 @@ jobs:
   publish:
     name: Publish release highlights
     needs: [check-eligibility, highlights]
-    if: needs.highlights.result == 'success' && needs.highlights.outputs.neutral != 'true'
+    if: needs.highlights.result == 'success'
     runs-on: ubuntu-26.04
     timeout-minutes: ${{ github.event_name == 'pull_request' && 5 || 30 }}
     permissions:

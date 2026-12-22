@@ -8,7 +8,7 @@
 # check run on the verdict; each rubric has its own check name, comment marker
 # and override label, so one caller can run several on one pull request.
 #
-# Advisory by default: it never fails the job unless the caller passes
+# Advisory by default: a finding never fails the job unless the caller passes
 # `blocking: true`. The rubric's override label (`policy-gate-override` for
 # `policy`) skips the router call entirely, posts a neutral comment, and
 # publishes one audit line to the ntfy hub instead - an escape hatch that is
@@ -16,9 +16,8 @@
 #
 # Same router contract as docs-drift.yml. Every rubric uses one stable check
 # run on the head commit. A failed router request is not a review finding: the
-# check run stays neutral and its summary names the error class. A rerun after
-# recovery updates that same run. Blocking callers still fail closed on gateway
-# errors; neutral never means pass.
+# check run and the job fail, and the summary names the error class. A rerun after
+# recovery updates that same run. Neutral never means pass.
 # Blocking leak findings stay advisory before LEAK_ADVISORY_END_DATE and fail on
 # and after it. Security and semantic findings remain blocking throughout.
 # It needs a runner that can reach the router. Never make it a required
