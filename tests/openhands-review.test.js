@@ -1,5 +1,7 @@
 const { expect, test } = require('bun:test');
-const { readFileSync } = require('fs');
+const { chmodSync, mkdtempSync, readFileSync, symlinkSync, writeFileSync } = require('fs');
+const { tmpdir } = require('os');
+const { join } = require('path');
 
 const source = readFileSync('.github/workflows/openhands-review.yml', 'utf8');
 const workflow = Bun.YAML.parse(source);
@@ -46,7 +48,7 @@ test('openhands-review pins every non-local action to a commit', () => {
 
 test('the verdict job decides from the review on the head commit', () => {
   expect(verdict.needs).toBe('review');
-  expect(verdict.permissions).toEqual({ contents: 'read', 'pull-requests': 'read' });
+  expect(verdict.permissions).toEqual({ contents: 'read', 'pull-requests': 'write' });
   const script = verdict.steps.find((step) => step.name === 'Read the OpenHands review on the head commit').run;
   expect(script).toContain('review-state.sh');
   expect(script).toContain('CHANGES_REQUESTED');
@@ -60,4 +62,53 @@ test('the review job retries once when the agent ends without posting a review',
   expect(run.run).not.toContain('TIME_LIMIT_MINUTES * 60');
   expect(run.run).toContain("m * 60");
   expect(run.env.HEAD_SHA).toBe('${{ github.event.pull_request.head.sha }}');
+});
+
+// Runs the verdict step with a stub `gh` that filters a reviews fixture and logs every dismissal.
+const runVerdict = (reviews) => {
+  const dir = mkdtempSync(join(tmpdir(), 'openhands-verdict-'));
+  const log = join(dir, 'dismissed.log');
+  writeFileSync(log, '');
+  writeFileSync(join(dir, 'reviews.json'), JSON.stringify(reviews));
+  writeFileSync(
+    join(dir, 'gh'),
+    `#!/usr/bin/env bash
+for arg in "$@"; do case "$arg" in repos/*/dismissals) echo "$arg" >> "${log}"; exit 0 ;; esac; done
+while [ $# -gt 0 ]; do [ "$1" = --jq ] && { filter=$2; break; }; shift; done
+jq -r "$filter" "${join(dir, 'reviews.json')}"
+`,
+  );
+  chmodSync(join(dir, 'gh'), 0o755);
+  symlinkSync(process.cwd(), join(dir, '.ai-workflows'));
+  const step = verdict.steps.find((s) => s.name === 'Read the OpenHands review on the head commit');
+  const { exitCode } = Bun.spawnSync(['bash', '-c', step.run], {
+    cwd: dir,
+    env: {
+      PATH: `${dir}:${process.env.PATH}`,
+      GH_TOKEN: 'stub',
+      REPOSITORY: 'owner/repo',
+      PR_NUMBER: '1',
+      HEAD_SHA: 'head',
+      REVIEWER: 'bot',
+      BLOCK: 'true',
+    },
+  });
+  return { exitCode, dismissed: readFileSync(log, 'utf8').split('\n').filter(Boolean) };
+};
+const reviewOf = (id, login, commit, state) => ({ id, user: { login }, commit_id: commit, state });
+
+test("a clean review of the head commit dismisses only the reviewer's own older change requests", () => {
+  const result = runVerdict([
+    reviewOf(1, 'bot', 'old', 'CHANGES_REQUESTED'),
+    reviewOf(2, 'person', 'old', 'CHANGES_REQUESTED'),
+    reviewOf(3, 'bot', 'old', 'COMMENTED'),
+    reviewOf(4, 'bot', 'head', 'COMMENTED'),
+  ]);
+  expect(result).toEqual({ exitCode: 0, dismissed: ['repos/owner/repo/pulls/1/reviews/1/dismissals'] });
+});
+
+test('no change request is dismissed before the head commit has a clean review', () => {
+  const older = reviewOf(1, 'bot', 'old', 'CHANGES_REQUESTED');
+  expect(runVerdict([older])).toEqual({ exitCode: 1, dismissed: [] });
+  expect(runVerdict([older, reviewOf(2, 'bot', 'head', 'CHANGES_REQUESTED')])).toEqual({ exitCode: 1, dismissed: [] });
 });

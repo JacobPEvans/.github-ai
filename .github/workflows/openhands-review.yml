@@ -201,7 +201,7 @@ jobs:
     runs-on: ubuntu-26.04
     permissions:
       contents: read
-      pull-requests: read
+      pull-requests: write
     timeout-minutes: 3
     steps:
       - name: Checkout the review state script
@@ -234,3 +234,10 @@ jobs:
             echo "::error::OpenHands requested changes on $HEAD_SHA. Fix the critical finding, or dismiss the review and re-run this job."
             exit 1
           fi
+          # GitHub keeps a change request open until it is dismissed, and this reviewer never approves.
+          gh api --paginate "repos/$REPOSITORY/pulls/$PR_NUMBER/reviews?per_page=100" --jq \
+            '.[] | select(.user.login == env.REVIEWER and .commit_id != env.HEAD_SHA and .state == "CHANGES_REQUESTED") | .id' |
+            while read -r id; do
+              gh api --silent -X PUT "repos/$REPOSITORY/pulls/$PR_NUMBER/reviews/$id/dismissals" \
+                -f event=DISMISS -f message="Superseded by the review on $HEAD_SHA."
+            done
