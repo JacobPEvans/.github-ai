@@ -53,7 +53,7 @@ test('every reusable gate job skips a closed pull request', () => {
   for (const name of ['_ai-merge-gate.yml', '_ai-merge-gate-oidc.yml']) {
     const reusable = workflow(name);
     for (const [job, config] of Object.entries(reusable.jobs)) {
-      if (config.needs === 'router') expect(config.if, `${name}:${job}`).toStartWith("needs.router.outputs.available == 'true'");
+      if ([config.needs].flat().includes('router')) expect(config.if, `${name}:${job}`).toContain('needs.router.');
       else expect(config.if, `${name}:${job}`).toContain("github.event.action != 'closed'");
     }
   }
@@ -67,8 +67,8 @@ test('both reusable gates skip unrelated label events without cancelling reviews
     expect(group).toContain("format('-ignored-{0}', github.run_id)");
     expect(reusable.concurrency['cancel-in-progress']).toBe(true);
 
-    // The review jobs need the router job, so they skip with it.
-    const conditions = [group, ...Object.entries(reusable.jobs).filter(([, config]) => config.needs !== 'router').map(([job, config]) => {
+    // The review jobs and the final job need the router job and skip with it.
+    const conditions = [group, ...Object.entries(reusable.jobs).filter(([, config]) => ![config.needs].flat().includes('router')).map(([job, config]) => {
       expect(config.if, `${name}:${job}`).toContain(`!${ignoredCondition}`);
       return config.if;
     })].map(ignoredConditionIn);
@@ -166,27 +166,14 @@ test('the leak review runs on public repos only', () => {
   expect(gate.jobs.gate.env.REPO_PRIVATE).toBe('$' + '{{ github.event.repository.private }}');
 });
 
-test('the gate fails when a pull request closes without merging', () => {
-  for (const name of ['_ai-merge-gate.yml', '_ai-merge-gate-oidc.yml']) {
-    const reusable = workflow(name);
-    const steps = reusable.jobs.gate.steps;
-    expect(steps[0].if, `${name}:gate:first step`).toBe('github.event.action == \'closed\'');
-    expect(steps[0].run, `${name}:gate:first step`).toContain('exit 1');
-    for (const [index, step] of steps.entries()) {
-      if (index > 0) expect(step.if, `${name}:gate:step ${index}`).toBeUndefined();
-    }
-  }
-});
-
 test('the final check always runs and passes only when every required review passed', () => {
   const final = gate.jobs.gate;
-  const judged = "(github.event.action != 'closed' || !github.event.pull_request.merged) && !" + ignoredCondition;
   expect(final.needs).toEqual(fixture.required_jobs);
-  expect(final.if).toBe('${{ always() && ' + judged + ' }}');
+  expect(final.if).toBe("always() && needs.router.result != 'skipped'");
   // A skipped job counts as a passed required check, so it must not carry the required name.
-  expect(final.name).toBe('${{ ' + judged + " && 'AI Merge Gate' || 'AI Merge Gate (nothing to judge)' }}");
-  expect(final.steps[1].run).toContain('copilot');
-  const script = final.steps[2].run;
+  expect(final.name).toBe("${{ needs.router.result == 'skipped' && 'No review for this event' || 'AI Merge Gate' }}");
+  expect(final.steps[0].run).toContain('copilot');
+  const script = final.steps[1].run;
 
   for (const scenario of fixture.gate_scenarios) {
     const [gitleaks, leak, security, semantic, size] = scenario.results;

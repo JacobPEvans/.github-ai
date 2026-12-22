@@ -178,9 +178,10 @@ jobs:
     uses: ./.github/workflows/pr-size-gate.yml
 
   gate:
-    # GitHub counts a skipped job as a passed required check, so an event that judges nothing gets another name.
-    name: ${{ (github.event.action != 'closed' || !github.event.pull_request.merged) && !((github.event.action == 'labeled' || github.event.action == 'unlabeled') && !contains(fromJSON('["policy-gate-override","leak-review-override","security-review-override","semantic-review-override","code-review-override"]'), github.event.label.name)) && 'AI Merge Gate' || 'AI Merge Gate (nothing to judge)' }}
-    if: ${{ always() && (github.event.action != 'closed' || !github.event.pull_request.merged) && !((github.event.action == 'labeled' || github.event.action == 'unlabeled') && !contains(fromJSON('["policy-gate-override","leak-review-override","security-review-override","semantic-review-override","code-review-override"]'), github.event.label.name)) }}
+    # The router job is skipped only for an event that starts no review. GitHub counts a skipped job as a passed
+    # required check and shows its name unevaluated, so the name must differ from the required one in both forms.
+    name: ${{ needs.router.result == 'skipped' && 'No review for this event' || 'AI Merge Gate' }}
+    if: always() && needs.router.result != 'skipped'
     needs: [gitleaks, router, leak, security, semantic, size]
     # Needs no router or OpenBao: a hosted runner keeps it from queueing behind the self-hosted review pool.
     runs-on: ubuntu-24.04
@@ -198,11 +199,6 @@ jobs:
       GH_TOKEN: ${{ github.token }}
       HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
     steps:
-      - name: Fail a pull request closed without merging
-        if: github.event.action == 'closed'
-        run: |
-          echo "::error::The pull request closed without merging. Its reviews were cancelled, so this commit is not approved."
-          exit 1
       - name: Verify Copilot agent checks
         run: |
           # The API occasionally returns a transient HTML error page; piping it
