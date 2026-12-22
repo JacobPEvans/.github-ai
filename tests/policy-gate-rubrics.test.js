@@ -1,5 +1,5 @@
 const { expect, test } = require('bun:test');
-const { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } = require('fs');
+const { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, utimesSync, writeFileSync } = require('fs');
 const { tmpdir } = require('os');
 const { join } = require('path');
 
@@ -250,6 +250,34 @@ test('semantic: a superseding pull request gets the superseded diff in front, ot
   expect(run('Adds a thing.')).toBe('NEW DIFF\n');
   const large = run('Supersedes #42', { SUPERSEDED_BYTES: '40000' });
   expect(large).toMatch(/\[superseded diff truncated at 32 KiB of \d+ bytes\]\n----- end of superseded pull request diff -----/);
+});
+
+test('a rubric request that fails early is sent once more, with the same inputs', () => {
+  const action = Bun.YAML.parse(readFileSync(join('.github', 'actions', 'rubric-verdict', 'action.yml'), 'utf8'));
+  const step = (id) => action.runs.steps.find((candidate) => candidate.id === id);
+  expect(step('again').uses).toBe(step('request').uses);
+  expect(step('again').with).toEqual(step('request').with);
+  expect(step('again').if).toBe("steps.wait.outputs.again == 'true'");
+  expect(step('wait').if).toBe("steps.request.outcome == 'failure'");
+  expect(action.outputs.outcome.value).toBe("${{ steps.again.outcome == 'success' && 'success' || steps.request.outcome }}");
+
+  const wait = (ageSeconds) => {
+    const dir = mkdtempSync(join(tmpdir(), 'retry-'));
+    try {
+      const output = join(dir, 'output');
+      writeFileSync(output, '');
+      writeFileSync(join(dir, 'diff.txt'), 'DIFF');
+      const written = Date.now() / 1000 - ageSeconds;
+      utimesSync(join(dir, 'diff.txt'), written, written);
+      const env = { PATH: process.env.PATH, GITHUB_OUTPUT: output, RETRY_WAIT_SECONDS: '0' };
+      expect(Bun.spawnSync(['/bin/bash', '-e', '-c', step('wait').run], { cwd: dir, env }).exitCode).toBe(0);
+      return readFileSync(output, 'utf8');
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  };
+  expect(wait(5)).toBe('again=true\n');
+  expect(wait(200)).toBe('');
 });
 
 test('each pull request and rubric has its own review concurrency group, never cancelled', () => {
