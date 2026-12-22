@@ -2,7 +2,8 @@
 # Reusable: new pull request size gate.
 #
 # Fails a pull request created after the cutoff when it changes more than 1,000
-# lines, not counting generated and lock files. Earlier pull requests, and
+# lines, not counting generated and lock files, or the skill folders that the
+# package manager installs and its own audit checks. Earlier pull requests, and
 # promotions into main from develop or promote/<version> (which carry
 # already-checked pull requests), skip
 # the job. The AI Merge Gate calls it, so every repository that runs the gate gets it.
@@ -62,6 +63,9 @@ jobs:
             */poetry.lock
             uv.lock
             */uv.lock
+            apm.lock.yaml
+            .claude/skills/*
+            .agents/skills/*
             generated/*
             */generated/*
             dist/*
