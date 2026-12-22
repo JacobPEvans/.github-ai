@@ -46,10 +46,10 @@ inputs:
 outputs:
   outcome:
     description: success when the router answered, failure otherwise.
-    value: ${{ steps.request.outcome }}
+    value: ${{ steps.again.outcome == 'success' && 'success' || steps.request.outcome }}
   response-file:
     description: Path of the router's reply.
-    value: ${{ steps.request.outputs.response-file }}
+    value: ${{ steps.again.outputs.response-file || steps.request.outputs.response-file }}
 runs:
   using: composite
   steps:
@@ -105,6 +105,36 @@ runs:
 
     - name: Request the rubric verdict
       id: request
+      continue-on-error: true
+      uses: actions/ai-inference@a7805884c80886efc241e94a5351df715968a0ad # v2.1.1
+      with:
+        endpoint: ${{ inputs.endpoint }}
+        token: ${{ inputs.token }}
+        model: ${{ inputs.model }}
+        max-completion-tokens: ${{ inputs.max-tokens }}
+        temperature: "0"
+        prompt-file: .ai-llm-prompts/automation/ai-workflows-${{ inputs.prompt-name }}.prompt.yml
+        file_input: |
+          changed: changed.txt
+          sizes: sizes.txt
+          diff: diff.txt
+        custom-headers: "x-langfuse-trace-name: ${{ inputs.prompt-name }}"
+
+    # The client in ai-inference repeats a 429 or 5xx answer twice within two seconds. A router with every slot in use
+    # needs longer, so a request that failed within two minutes is sent once more. The diff is written right before the
+    # first request; after two minutes the caller's job limit leaves no room for a second one.
+    - name: Wait before the second request
+      id: wait
+      if: steps.request.outcome == 'failure'
+      shell: bash
+      run: |
+        [ -n "$(find diff.txt -mmin -2)" ] || exit 0
+        sleep "${RETRY_WAIT_SECONDS:-45}"
+        echo "again=true" >> "$GITHUB_OUTPUT"
+
+    - name: Request the rubric verdict again
+      id: again
+      if: steps.wait.outputs.again == 'true'
       continue-on-error: true
       uses: actions/ai-inference@a7805884c80886efc241e94a5351df715968a0ad # v2.1.1
       with:

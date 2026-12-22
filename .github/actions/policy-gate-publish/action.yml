@@ -165,7 +165,6 @@ runs:
       env:
         NTFY_BASE_URL: ${{ inputs.ntfy-base-url }}
         RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
-        CONCLUSION: ${{ inputs.blocking == 'true' && 'failure' || 'neutral' }}
         GITHUB_TOKEN: ${{ steps.check-token-oidc.outputs.CHECK_TOKEN || steps.check-token.outputs.token }}
         CHECK_TOKEN_CAUSE: ${{ inputs.app-key-configured == 'true' && 'the mint step failed' || 'OpenBao gave no token and GH_APP_CLAUDE_BOT_PRIVATE_KEY is not set' }}
         CHECK_HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
