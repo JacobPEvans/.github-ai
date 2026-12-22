@@ -14,9 +14,10 @@
 // case-insensitive regex of check names a coding agent should not touch.
 // When the failed check passes at the tip of the base branch, the base is merged
 // in first (update-branch) and no fix is dispatched for that head; this applies to skipped checks too.
-// Re-run first: an AI review run that crashed or was cancelled, and Uses Resolve (it reads live references), get
-// a re-run of their workflow run instead, at most twice per head (the pr-reconcile-rerun status counts them). An
-// AI review never gets a CI-fix dispatch.
+// Re-run first: every failed check gets one re-run of its workflow run before a fix, because an outage of GitHub or
+// of a runner fails checks that no edit repairs. An AI review that crashed, was cancelled or ran out of time, and Uses
+// Resolve (it reads live references), get a second one. The pr-reconcile-rerun status counts them per head. An AI
+// review that gave no verdict never gets a CI-fix dispatch.
 //
 // Hold: every reconcile sets the `merge-hold` commit status at the head: failure
 // while the PR carries the merge-hold label, success otherwise. A ruleset that
@@ -67,8 +68,9 @@ const RENOVATE_CHECKED = '- [x] <!-- rebase-check -->';
 // that crashed instead of returning a verdict, release checks, and eligibility gates. Review
 // verdicts (Policy gate), Workflow Policy, CodeQL and dependency review do start a fix.
 // Flake Lock Fresh fails on upstream drift of the base's lock file: a lock bump on the base and update-branch clear it.
-const CI_FIX_SKIP_DEFAULT = 'merge gate|router availability|review the diff|release|eligibility|flake lock fresh';
-const RERUN_CHECKS = /review the diff|uses resolve/i;
+const CI_FIX_SKIP_DEFAULT = 'merge gate|router availability|review the diff|openhands/review|release|eligibility|flake lock fresh';
+const NO_VERDICT = /review the diff|openhands\/review/i;
+const RERUN_CHECKS = new RegExp(`${NO_VERDICT.source}|uses resolve`, 'i');
 const RERUN_CONTEXT = 'pr-reconcile-rerun';
 const RERUN_MAX = 2;
 const GATEWAY_STEP = /gateway unavailab/i;
@@ -256,25 +258,25 @@ async function mergeBaseFirst(github, owner, repo, pr, check) {
   }
 }
 
-// Re-runs one workflow run behind a re-run check while the head has fewer than RERUN_MAX recorded re-runs.
+// Re-runs the failed jobs of every workflow run behind the checks to re-run, while the head has fewer than RERUN_MAX
+// recorded re-runs. A check with a newer run of the same name was replaced and is left alone.
 // The combined status holds only the latest status per context, so the count lives in its description: 'rerun N: ...'.
-async function rerunFirst(github, owner, repo, pr, broken, statuses, down) {
+async function rerunFirst(github, owner, repo, pr, runs, broken, statuses, down) {
   const last = statuses.find((status) => status.context === RERUN_CONTEXT);
   const done = Number(/^rerun (\d+):/.exec(last?.description || '')?.[1] || 0);
   if (done >= RERUN_MAX) return null;
-  // A fix was already dispatched at this head and the head did not move: the fixer found nothing to change, so a
-  // failure that is still there is treated as transient and re-run before another fix. One check is not re-run twice
-  // in a row.
-  const tried = statuses.some((status) => status.context === STATUS_CONTEXT && /^ci-fix( |$)/.test(status.description || ''));
-  const lastName = /^rerun \d+: (.*)$/.exec(last?.description || '')?.[1];
-  const check = broken.find((run) => ciFixRunId(run) && (RERUN_CHECKS.test(run.name) || down.has(run)
-    || (tried && run.conclusion === 'failure' && run.name.slice(0, 120) !== (lastName || '').slice(0, 120))));
-  if (!check) return null;
-  await github.rest.actions.reRunWorkflowFailedJobs({ owner, repo, run_id: Number(ciFixRunId(check)) });
+  const again = broken.filter((check) => ciFixRunId(check)
+    && (RERUN_CHECKS.test(check.name) || down.has(check) || (done === 0 && check.conclusion === 'failure'))
+    && !runs.some((other) => other.name === check.name && other.id > check.id));
+  if (!again.length) return null;
+  for (const id of new Set(again.map(ciFixRunId))) {
+    await github.rest.actions.reRunWorkflowFailedJobs({ owner, repo, run_id: Number(id) });
+  }
+  const { name } = again[0];
   await github.rest.repos.createCommitStatus({
-    owner, repo, sha: pr.head.sha, state: 'success', context: RERUN_CONTEXT, description: `rerun ${done + 1}: ${check.name}`.slice(0, 140),
+    owner, repo, sha: pr.head.sha, state: 'success', context: RERUN_CONTEXT, description: `rerun ${done + 1}: ${name}`.slice(0, 140),
   });
-  return { outcome: 'rerun', check: check.name };
+  return { outcome: 'rerun', check: name };
 }
 
 // A Policy gate job that failed in its gateway-unavailability step stopped before a verdict: re-run, never fixed.
@@ -296,13 +298,13 @@ async function startCiFix(github, owner, repo, pr, settings, statuses = []) {
     .sort(byName);
   const down = new Set();
   for (const check of broken) if (await gatewayDown(github, owner, repo, check)) down.add(check);
-  const rerun = await rerunFirst(github, owner, repo, pr, broken, statuses, down);
+  const rerun = await rerunFirst(github, owner, repo, pr, runs, broken, statuses, down);
   if (rerun) return rerun;
   const failures = broken.filter((check) => check.conclusion === 'failure' && !down.has(check));
   for (const check of failures) {
     if (await mergeBaseFirst(github, owner, repo, pr, check)) return { outcome: 'base-merged', check: check.name };
   }
-  const failed = failures.filter((check) => !settings.skip.test(check.name) && !/review the diff/i.test(check.name));
+  const failed = failures.filter((check) => !settings.skip.test(check.name) && !NO_VERDICT.test(check.name));
   if (!failed.length) return { outcome: 'noop' };
   // The newest failure is the live evidence: an older one may already be fixed and only waits for its check to run
   // again. Checks with no completion time keep the name order.
