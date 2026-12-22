@@ -53,6 +53,7 @@ jobs:
         if: env.APP_KEY_CONFIGURED != 'true'
         env:
           OWNER: ${{ steps.target.outputs.owner }}
+          NAME: ${{ steps.target.outputs.name }}
           ADDR: ${{ secrets.OPENBAO_ADDR }}
         run: bash ".ai-workflows/.github/scripts/openhands-pr-fix/resolve-oidc-role.sh"
       - name: Read the GitHub token from OpenBao

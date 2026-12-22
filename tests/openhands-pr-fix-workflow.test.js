@@ -150,12 +150,13 @@ test('uses the App token or the OpenBao OIDC token for the PR fixer', () => {
 
   expect(oidcRole.env).toEqual({
     OWNER: '${{ steps.target.outputs.owner }}',
+    NAME: '${{ steps.target.outputs.name }}',
     ADDR: '${{ secrets.OPENBAO_ADDR }}',
   });
   const oidcText = stepText(oidcRole);
   expect(oidcText).toContain('addr="${ADDR:-${OPENBAO_ADDR:-}}"');
   expect(oidcText).toContain('echo "addr=$addr" >> "$GITHUB_OUTPUT"');
-  expect(oidcText).toContain('echo "role=openhands-write-${OWNER,,}" >> "$GITHUB_OUTPUT"');
+  expect(oidcText).toContain('echo "role=openhands-write-${OWNER,,}-${NAME,,}" >> "$GITHUB_OUTPUT"');
 
   expect(oidcToken.uses).toBe('hashicorp/vault-action@892a26828f195e65540a40b4768ae4571f51ebfc');
   expect(oidcToken.with).toMatchObject({
