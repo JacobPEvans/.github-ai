@@ -1,12 +1,12 @@
 # PR Reconcile Sweep
 #
-# Level-triggered guarantee for PR Reconcile: every five minutes at minutes
-# 3, 8, 13 and so on, every open pull request of each listed owner is
-# reconciled. Owners come from the PR_RECONCILE_OWNERS repository variable
+# Level-triggered guarantee for PR Reconcile: each dispatch reconciles every
+# open pull request of each listed owner. An external scheduler dispatches it.
+# Owners come from the PR_RECONCILE_OWNERS repository variable
 # (comma-separated); nothing runs while it is empty.
 #
-# One job on the org's review runners sweeps every owner at once: nine jobs
-# cannot start on the pool inside the five-minute interval. It logs in to OpenBao
+# One job on the org's review runners sweeps every owner at once. These runners
+# reach OpenBao and mount no Docker socket. It logs in to OpenBao
 # with this workflow's OIDC identity, then mints one installation token per
 # owner, limited to actions (CI-fix dispatch), checks (read), contents, pull
 # requests and statuses, inside the Reconcile step. No stored credential is used.
@@ -14,8 +14,6 @@
 name: PR Reconcile Sweep
 
 on:
-  schedule:
-    - cron: "3-58/5 * * * *"
   workflow_dispatch:
 
 permissions:
@@ -23,24 +21,9 @@ permissions:
   id-token: write
 
 jobs:
-  owners:
-    name: List owners
-    runs-on: ubuntu-24.04
-    permissions: {}
-    timeout-minutes: 2
-    outputs:
-      owners: ${{ steps.list.outputs.owners }}
-    steps:
-      - name: List owners
-        id: list
-        env:
-          OWNERS: ${{ vars.PR_RECONCILE_OWNERS }}
-        run: echo "owners=$(jq -cn --arg o "$OWNERS" '$o | split(",") | map(gsub("\\s"; "")) | map(select(length > 0))')" >> "$GITHUB_OUTPUT"
-
   sweep:
     name: Sweep owners
-    needs: owners
-    if: needs.owners.outputs.owners != '[]'
+    if: vars.PR_RECONCILE_OWNERS != ''
     runs-on: review
     permissions:
       contents: read
@@ -90,7 +73,7 @@ jobs:
         env:
           BAO_ADDR: ${{ steps.bao.outputs.addr }}
           BAO_TOKEN: ${{ steps.login.outputs.vault_token }}
-          SWEEP_OWNERS: ${{ needs.owners.outputs.owners }}
+          SWEEP_OWNERS: ${{ vars.PR_RECONCILE_OWNERS }}
           RESOLVER_REPO: ${{ vars.PR_RECONCILE_RESOLVER_REPO }}
           CI_FIX_WORKFLOW: ${{ vars.PR_RECONCILE_CI_FIX_WORKFLOW }}
           FIXER_VERSION: ${{ steps.fixer.outputs.sha }}
@@ -114,7 +97,7 @@ jobs:
               await run({ github: getOctokit(token), context, core, sweepOwner: owner });
             }
             // One owner's failure fails the job after every other owner has been swept.
-            const owners = JSON.parse(process.env.SWEEP_OWNERS);
+            const owners = process.env.SWEEP_OWNERS.split(',').map((owner) => owner.trim()).filter(Boolean);
             const results = await Promise.allSettled(owners.map(sweep));
             results.forEach((result, index) => {
               if (result.status === 'rejected') core.setFailed(`sweep of ${owners[index]}: ${result.reason.message}`);

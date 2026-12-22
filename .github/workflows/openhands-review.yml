@@ -178,22 +178,20 @@ jobs:
           TIME_LIMIT_MINUTES: ${{ inputs.time_limit_minutes }}
         run: |
           set -euo pipefail
-          # The agent posts the review through the GitHub API and can end its run without posting one. Retry once,
-          # inside the same time limit; the verdict job fails when no review exists on the head commit.
+          # The agent posts the review through the GitHub API and can end its run without posting one, or read on until
+          # its time is over. A second attempt starts with a fresh context, so the first gets five eighths of the limit.
           deadline=$((SECONDS + $(awk -v m="$TIME_LIMIT_MINUTES" 'BEGIN { printf "%d", m * 60 }')))
-          for attempt in 1 2; do
+          for eighths in 5 8; do
             rc=0
-            timeout --kill-after=30s "$((deadline - SECONDS))s" \
+            timeout --kill-after=30s "$(((deadline - SECONDS) * eighths / 8))s" \
               python ../extensions/plugins/pr-review/scripts/agent_script.py || rc=$?
-            if [ "$rc" -eq 124 ] || [ "$rc" -eq 137 ]; then
-              echo "::error::OpenHands stopped at its ${TIME_LIMIT_MINUTES}-minute limit before it finished the review"
-            fi
-            [ "$rc" -eq 0 ] || exit "$rc"
+            case "$rc" in 0 | 124 | 137) ;; *) exit "$rc" ;; esac
             state=$(bash ../.ai-workflows/.github/scripts/openhands/review-state.sh)
             [ "$state" = NONE ] || exit 0
-            echo "::warning::OpenHands ended attempt $attempt without posting a review on $HEAD_SHA"
-            [ $((deadline - SECONDS)) -gt 60 ] || break
+            echo "::warning::OpenHands ended an attempt without posting a review on $HEAD_SHA (exit $rc)"
           done
+          echo "::error::OpenHands posted no review on $HEAD_SHA within its ${TIME_LIMIT_MINUTES}-minute limit"
+          exit 1
 
   verdict:
     name: openhands/verdict
@@ -201,7 +199,7 @@ jobs:
     runs-on: ubuntu-26.04
     permissions:
       contents: read
-      pull-requests: read
+      pull-requests: write
     timeout-minutes: 3
     steps:
       - name: Checkout the review state script
@@ -234,3 +232,10 @@ jobs:
             echo "::error::OpenHands requested changes on $HEAD_SHA. Fix the critical finding, or dismiss the review and re-run this job."
             exit 1
           fi
+          # GitHub keeps a change request open until it is dismissed, and this reviewer never approves.
+          gh api --paginate "repos/$REPOSITORY/pulls/$PR_NUMBER/reviews?per_page=100" --jq \
+            '.[] | select(.user.login == env.REVIEWER and .commit_id != env.HEAD_SHA and .state == "CHANGES_REQUESTED") | .id' |
+            while read -r id; do
+              gh api --silent -X PUT "repos/$REPOSITORY/pulls/$PR_NUMBER/reviews/$id/dismissals" \
+                -f event=DISMISS -f message="Superseded by the review on $HEAD_SHA."
+            done

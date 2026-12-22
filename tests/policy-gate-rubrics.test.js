@@ -214,13 +214,15 @@ for (const [rubric, spec] of Object.entries(rubrics)) {
   });
 }
 
-test('semantic: a superseding pull request gets the superseded diff in front, other pull requests do not', () => {
+test('semantic: a superseding pull request gets the superseded diff after its own, other pull requests do not', () => {
   const action = Bun.YAML.parse(readFileSync(join('.github', 'actions', 'rubric-verdict', 'action.yml'), 'utf8'));
-  const step = action.runs.steps.find(({ name }) => name === "Put the superseded pull request's diff in front");
+  const step = action.runs.steps.find(({ name }) => name === "Add the superseded pull request's diff after the diff");
   expect(step.if).toBe("inputs.rubric == 'semantic'");
   const steps = action.runs.steps.map(({ name }) => name);
-  expect(steps.indexOf(step.name)).toBeGreaterThan(steps.indexOf('Put the pull request title and body in front of the diff'));
-  expect(steps.indexOf(step.name)).toBeLessThan(steps.indexOf('Request the rubric verdict'));
+  const text = action.runs.steps.find(({ name }) => name === 'Add the pull request title and body after the diff');
+  expect(text.if).toBe("inputs.rubric == 'semantic'");
+  expect(steps.indexOf(text.name)).toBeGreaterThan(steps.indexOf(step.name));
+  expect(steps.indexOf(text.name)).toBeLessThan(steps.indexOf('Request the rubric verdict'));
 
   const run = (body, extraEnv = {}) => {
     const dir = mkdtempSync(join(tmpdir(), 'superseded-'));
@@ -244,12 +246,25 @@ test('semantic: a superseding pull request gets the superseded diff in front, ot
   const superseding = run('Adds a thing.\n\nSupersedes #42');
   expect(superseding).toContain('SUPERSEDED PULL REQUEST DIFF (#42');
   expect(superseding).toContain('diff for https://api.example.test/repos/o/r/pulls/42');
-  expect(superseding.indexOf('end of superseded pull request diff')).toBeLessThan(superseding.indexOf('NEW DIFF'));
+  expect(superseding).toStartWith('NEW DIFF\n');
   expect(superseding).not.toContain('truncated');
   expect(run('Adds a thing. See also Supersedes #42 in the notes.')).toBe('NEW DIFF\n');
   expect(run('Adds a thing.')).toBe('NEW DIFF\n');
   const large = run('Supersedes #42', { SUPERSEDED_BYTES: '40000' });
   expect(large).toMatch(/\[superseded diff truncated at 32 KiB of \d+ bytes\]\n----- end of superseded pull request diff -----/);
+
+  const dir = mkdtempSync(join(tmpdir(), 'pr-text-'));
+  try {
+    writeFileSync(join(dir, 'diff.txt'), 'NEW DIFF\n');
+    const env = { PATH: process.env.PATH, PR_TITLE: 'fix: a $(title)', PR_BODY: 'b'.repeat(9000) };
+    expect(Bun.spawnSync(['/bin/bash', '-c', text.run], { cwd: dir, env }).exitCode).toBe(0);
+    const input = readFileSync(join(dir, 'diff.txt'), 'utf8');
+    expect(input).toStartWith('NEW DIFF\n');
+    expect(input).toContain('\nPULL REQUEST TITLE: fix: a $(title)\n');
+    expect(input.match(/b{100,}/)[0]).toHaveLength(8192);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });
 
 test('a rubric request that fails early is sent once more, with the same inputs', () => {
