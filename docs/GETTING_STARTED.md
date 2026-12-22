@@ -45,7 +45,12 @@ release SHA. Grant the calling job `checks: read`, `contents: read`,
 Trigger the caller on `pull_request` types `opened`, `ready_for_review`, `synchronize`, `reopened`, `edited`,
 `labeled` and `unlabeled`. The reviews read the override labels from the event, so a gate without `labeled` never
 sees an override label until the next push.
-Only changes to the five verdict override labels start reviews; other label events skip without cancelling an in-flight run.
+A change of an override label restarts the reviews. The run of any other label waits for the run before it and repeats its pass;
+it reviews only when the commit has no pass yet.
+
+The `AI Merge Gate` check passes only when every required review passed. A cancelled, skipped or missing review fails it, also on a draft
+and in a repository without the router secrets. Only the leak review may skip, and only in a private repository.
+A closed pull request reports under a different check name, so the check can be a required one.
 
 Run the caller on a test PR and verify that both the security and semantic
 review jobs publish their verdict checks before switching other repositories
