@@ -179,16 +179,16 @@ jobs:
         run: |
           set -euo pipefail
           # The agent posts the review through the GitHub API and can end its run without posting one, or read on until
-          # its time is over. A second attempt starts with a fresh context, so the first gets half of the time limit.
+          # its time is over. A second attempt starts with a fresh context, so the first gets five eighths of the limit.
           deadline=$((SECONDS + $(awk -v m="$TIME_LIMIT_MINUTES" 'BEGIN { printf "%d", m * 60 }')))
-          for attempt in 1 2; do
+          for eighths in 5 8; do
             rc=0
-            timeout --kill-after=30s "$(((deadline - SECONDS) / (3 - attempt)))s" \
+            timeout --kill-after=30s "$(((deadline - SECONDS) * eighths / 8))s" \
               python ../extensions/plugins/pr-review/scripts/agent_script.py || rc=$?
             case "$rc" in 0 | 124 | 137) ;; *) exit "$rc" ;; esac
             state=$(bash ../.ai-workflows/.github/scripts/openhands/review-state.sh)
             [ "$state" = NONE ] || exit 0
-            echo "::warning::OpenHands ended attempt $attempt without posting a review on $HEAD_SHA (exit $rc)"
+            echo "::warning::OpenHands ended an attempt without posting a review on $HEAD_SHA (exit $rc)"
           done
           echo "::error::OpenHands posted no review on $HEAD_SHA within its ${TIME_LIMIT_MINUTES}-minute limit"
           exit 1

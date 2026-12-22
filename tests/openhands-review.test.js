@@ -78,11 +78,11 @@ case "$(wc -l < "${dir}/limits" | tr -d ' ')" in ${attempts.map(([code], i) => `
   };
   const second = attempt([124, 'NONE'], [0, 'COMMENTED']);
   expect(second.exitCode).toBe(0);
-  expect(second.limits[0]).toBe('225s');
+  expect(second.limits[0]).toBe('281s');
   expect(second.limits).toHaveLength(2);
-  expect(attempt([124, 'COMMENTED'])).toMatchObject({ exitCode: 0, limits: ['225s'] });
+  expect(attempt([124, 'COMMENTED'])).toMatchObject({ exitCode: 0, limits: ['281s'] });
   expect(attempt([0, 'NONE'], [124, 'NONE']).exitCode).toBe(1);
-  expect(attempt([2, 'NONE'])).toMatchObject({ exitCode: 2, limits: ['225s'] });
+  expect(attempt([2, 'NONE'])).toMatchObject({ exitCode: 2, limits: ['281s'] });
 });
 
 // Runs the verdict step with a stub `gh` that filters a reviews fixture and logs every dismissal.
