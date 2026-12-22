@@ -3,6 +3,19 @@
   "extends": [
     "github>JacobPEvans/.github"
   ],
+  "customManagers": [
+    {
+      "description": "Track the Git tags and commits that runner-image/Dockerfile adds.",
+      "customType": "regex",
+      "managerFilePatterns": [
+        "/^runner-image/Dockerfile$/"
+      ],
+      "matchStrings": [
+        "ADD --checksum=(?<currentDigest>[a-f0-9]{40}) https://github\\.com/(?<depName>[^\\s#]+?)\\.git#(?<currentValue>\\S+)"
+      ],
+      "datasourceTemplate": "github-tags"
+    }
+  ],
   "packageRules": [
     {
       "description": "ai-inference v3 is Copilot-only and ignores the endpoint input; the router calls need v2.",
