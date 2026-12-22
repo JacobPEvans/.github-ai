@@ -2,9 +2,8 @@
 # Render the rubric verdict - or the override notice - into policy-gate.md,
 # and decide the job's exit code in policy-gate.exit ("0" or "1").
 #
-# "1" means at least one check failed; the workflow only turns that into a
-# non-zero job exit when POLICY_GATE_BLOCKING is true and no override label
-# is present — both decided by the caller, not this script.
+# "1" means at least one check failed; the workflow turns that into a failed
+# job only when its `blocking` input is true.
 set -euo pipefail
 
 out=policy-gate.md
@@ -36,12 +35,7 @@ fi
     "| \(.check | cell) | \(.result | cell) | \(.file | cell) | \(.line | cell) | \(.detail | cell) |"
   ' "$RESPONSE_FILE"
   echo
-  if [[ "${RUBRIC:-}" == leak ]]; then
-    printf "_Blocking callers treat findings as advisory before \`%s\` UTC and fail on and after that date. Router role \`%s\`._\n" \
-      "${LEAK_ADVISORY_END_DATE:?LEAK_ADVISORY_END_DATE is required for the leak rubric}" "${MODEL:-?}"
-  else
-    echo "_Router role \`${MODEL:-?}\`._"
-  fi
+  echo "_Router role \`${MODEL:-?}\`._"
 } > "$out"
 cat "$out"
 

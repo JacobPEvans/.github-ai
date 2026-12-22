@@ -194,6 +194,14 @@ describe('gateway failure report', () => {
     expect(r.request.name).toBe('security-review');
   });
 
+  it('an empty CHECK_NAME posts no check run, needs no token, and the job still fails', () => {
+    const r = report({ CHECK_NAME: '', GITHUB_TOKEN: '' });
+    expect(r.exitCode).toBe(1);
+    expect(r.request).toBeFalsy();
+    expect(r.stdout).toContain('::error::demo: AI review not performed: gateway unavailable');
+    expect(r.stdout).not.toContain('cannot post the check run');
+  });
+
   it('CONCLUSION=neutral: reports an agent time bound as a neutral check run and exits 0', () => {
     const r = report({ CONCLUSION: 'neutral' }, { reason: 'agent-time-bound' });
     expect(r.exitCode).toBe(0);
@@ -321,38 +329,11 @@ describe('gateway wiring in the workflows', () => {
   it('policy-gate: a gateway failure fails the job, and the sticky notice still posts', () => {
     const workflow = load('policy-gate.yml');
     const job = workflow.jobs.gate;
-    expect(job.if).toBe('${{ !cancelled() }}');
     const action = loadPolicyGateAction();
     const gateway = actionStep(action, 'Report gateway unavailability');
-    const mint = actionStep(action, 'Mint the check-run token');
-    const verdict = actionStep(action, 'Post the verdict check run');
     expect(gateway.env.CONCLUSION).toBeUndefined();
-    expect(gateway.env.CHECK_NAME).toBe("${{ inputs.rubric == 'policy' && 'policy-gate' || format('{0}-review', inputs.rubric) }}");
-    const slug = '${{ steps.check-token.outputs.app-slug }}';
-    const appId = '${{ inputs.gh-app-claude-bot-id }}';
-    const token = '${{ steps.check-token-oidc.outputs.CHECK_TOKEN || steps.check-token.outputs.token }}';
-    expect(gateway.env.CHECK_APP_SLUG).toBe(slug);
-    expect(gateway.env.GITHUB_TOKEN).toBe(token);
-    expect(verdict.env.CHECK_APP_SLUG).toBe(slug);
-    expect(gateway.env.CHECK_APP_ID).toBe(appId);
-    expect(verdict.env.CHECK_APP_ID).toBe(appId);
-    expect(verdict.env.GH_TOKEN).toBe(token);
+    expect(gateway.env.CHECK_NAME).toBe('');
     expect(gateway.run).toContain('gateway-failure.sh" report "$REVIEW_NAME"');
-    expect(job.env.REVIEW_NAME).toContain("'policy-gate'");
-    const oidc = actionStep(action, 'Read the check-run token from OpenBao');
-    expect(oidc.uses).toBe('hashicorp/vault-action@892a26828f195e65540a40b4768ae4571f51ebfc');
-    expect(oidc.with.method).toBe('jwt');
-    expect(oidc.with.jwtGithubAudience).toBe('https://github.com/${{ github.repository_owner }}');
-    expect(oidc.with.role).toBe('${{ steps.check-role.outputs.role }}');
-    expect(oidc.with.secrets).toContain('github/token/${{ steps.check-role.outputs.role }} token | CHECK_TOKEN');
-    expect(actionStep(action, 'Find the OpenBao check-token role').run).toContain('role=gate-checks-${OWNER,,}');
-    expect(mint.if).toBe("steps.state.outputs.state != 'override' && steps.check-token-oidc.outputs.CHECK_TOKEN == ''");
-    expect(actionStep(action, 'Record which path minted the check-run token').run).toContain('GITHUB_STEP_SUMMARY');
-    expect(verdict.if).toBe("steps.state.outputs.state == 'ok'");
-    expect(verdict.run).toContain('check-run.sh" update');
-    expect(verdict.run).toContain('check-run.sh" upsert');
-    expect(verdict.run).toContain('policy-gate: cannot update the check run without an App token');
-    expect(verdict.run).toContain('|| echo "::warning::policy-gate: could not update the earlier check run"');
     expect(actionStep(action, 'Post sticky comment').if).toContain("steps.gateway.outcome == 'failure'");
     expect(job.permissions).toBeUndefined();
   });
@@ -409,7 +390,6 @@ describe('gateway wiring in the workflows', () => {
     const pinned = sharedMintAction.runs.steps[0].uses;
     expect(pinned).toMatch(/^actions\/create-github-app-token@[0-9a-f]{40}$/);
     const directMints = [
-      actionStep(loadPolicyGateAction(), 'Mint the check-run token'),
       step(load('docs-drift.yml').jobs.drift, 'Mint the check-run token'),
       step(load('pr-agent.yml').jobs['pr-agent'], 'Mint the check-run token'),
     ];
@@ -428,11 +408,6 @@ describe('gateway wiring in the workflows', () => {
     const report = action.runs.steps.find((s) => s.name === 'Report gateway unavailability');
     expect(report.env.GITHUB_TOKEN).toBeUndefined();
     expect(report.env.CHECK_TOKEN_CAUSE).toBe('agent jobs hold no App key');
-  });
-
-  it('the App key is named as the cause when it is absent', () => {
-    const action = loadPolicyGateAction();
-    expect(actionStep(action, 'Report gateway unavailability').env.CHECK_TOKEN_CAUSE).toContain('GH_APP_CLAUDE_BOT_PRIVATE_KEY is not set');
   });
 
   it('no run-ai-agent caller in the touched set passes an App ID or key', () => {
