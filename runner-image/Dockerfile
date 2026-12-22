@@ -1,0 +1,29 @@
+# syntax=docker/dockerfile:1
+# Runner image for the review, gate and repair jobs. It holds the tools those jobs use, so no job installs them.
+FROM ghcr.io/astral-sh/uv:0.14.0@sha256:63f073253f2826c7776cfd6072c08003422c4ada0ed87c7edc734ad2358f2c7f AS uv
+
+FROM ghcr.io/home-operations/actions-runner:2.339.1@sha256:134b7ee276b3f4aa1dc2b5284355605110fea03d3517a21d9b14838b1e52a1dc AS base
+COPY --from=uv /uv /uvx /usr/local/bin/
+
+# The SDK repository's own uv.lock and .python-version fix every Python package and the interpreter.
+FROM base AS openhands
+USER root
+ADD --checksum=f3a055dbfb1b66857bf2a2c1bff37ce129989d0a https://github.com/OpenHands/software-agent-sdk.git#v1.71.1 /src
+RUN UV_PYTHON_INSTALL_DIR=/opt/python UV_PROJECT_ENVIRONMENT=/opt/openhands/venv \
+      uv sync --project /src --frozen --no-dev --no-editable --package openhands-tools --compile-bytecode --no-cache \
+    && cp /src/examples/03_github_workflows/01_basic_action/agent_script.py /opt/openhands/run_task.py
+ADD --checksum=f51ce01c12b7f398f1217b8c3ce6267881ba93af https://github.com/OpenHands/extensions.git#v0.46.0 /opt/openhands/extensions
+
+FROM base
+LABEL org.opencontainers.image.source=https://github.com/JacobPEvans/.github-ai
+USER root
+# The weekly rebuild brings Ubuntu's updates between two releases of the base image.
+RUN apt-get -qq update && apt-get -qq upgrade -y --no-install-recommends && rm -rf /var/lib/apt/lists/*
+COPY --from=openhands /opt /opt
+USER runner
+# Start every tool once: an image with a broken tool is not built, so it is never published.
+RUN --mount=type=tmpfs,target=/tmp set -eu; export HOME=/tmp PYTHONDONTWRITEBYTECODE=1; \
+    uv --version; gh --version; git --version; jq --version; yq --version; \
+    /opt/openhands/venv/bin/python /opt/openhands/run_task.py --help; \
+    cd /opt/openhands/extensions; test -s skills/iterate/SKILL.md; \
+    cd plugins/pr-review/scripts; /opt/openhands/venv/bin/python -c 'import agent_script'
