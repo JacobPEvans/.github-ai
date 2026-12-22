@@ -88,7 +88,7 @@ jobs:
           if [[ -n "$LLM_ROUTER_BASE_URL" && -n "$LLM_ROUTER_API_KEY" ]]; then
             echo "available=true" >> "$GITHUB_OUTPUT"
           else
-            echo "::warning::Router secrets are not passed to this caller; model reviews are skipped and only the secret scan gates."
+            echo "::warning::Router secrets are not passed to this caller; model reviews are skipped, so the gate fails."
             echo "available=false" >> "$GITHUB_OUTPUT"
           fi
 
@@ -96,7 +96,7 @@ jobs:
   leak:
     name: Leak review
     needs: router
-    if: github.event.action != 'closed' && needs.router.outputs.available == 'true' && !github.event.repository.private && !((github.event.action == 'labeled' || github.event.action == 'unlabeled') && !contains(fromJSON('["policy-gate-override","leak-review-override","security-review-override","semantic-review-override","code-review-override"]'), github.event.label.name))
+    if: needs.router.outputs.available == 'true' && !github.event.repository.private
     uses: ./.github/workflows/policy-gate.yml
     permissions:
       contents: read
@@ -117,7 +117,7 @@ jobs:
   security:
     name: Security review
     needs: router
-    if: github.event.action != 'closed' && needs.router.outputs.available == 'true' && !((github.event.action == 'labeled' || github.event.action == 'unlabeled') && !contains(fromJSON('["policy-gate-override","leak-review-override","security-review-override","semantic-review-override","code-review-override"]'), github.event.label.name))
+    if: needs.router.outputs.available == 'true'
     uses: ./.github/workflows/policy-gate.yml
     permissions:
       contents: read
@@ -136,7 +136,7 @@ jobs:
   semantic:
     name: Semantic review
     needs: router
-    if: github.event.action != 'closed' && needs.router.outputs.available == 'true' && !((github.event.action == 'labeled' || github.event.action == 'unlabeled') && !contains(fromJSON('["policy-gate-override","leak-review-override","security-review-override","semantic-review-override","code-review-override"]'), github.event.label.name))
+    if: needs.router.outputs.available == 'true'
     uses: ./.github/workflows/policy-gate.yml
     permissions:
       contents: read
@@ -156,7 +156,7 @@ jobs:
   code:
     name: Code review
     needs: router
-    if: github.event.action != 'closed' && needs.router.outputs.available == 'true' && !((github.event.action == 'labeled' || github.event.action == 'unlabeled') && !contains(fromJSON('["policy-gate-override","leak-review-override","security-review-override","semantic-review-override","code-review-override"]'), github.event.label.name))
+    if: needs.router.outputs.available == 'true'
     uses: ./.github/workflows/policy-gate.yml
     permissions:
       contents: read
@@ -178,8 +178,9 @@ jobs:
     uses: ./.github/workflows/pr-size-gate.yml
 
   gate:
-    name: AI Merge Gate
-    if: ${{ !cancelled() && (github.event.action != 'closed' || !github.event.pull_request.merged) && !((github.event.action == 'labeled' || github.event.action == 'unlabeled') && !contains(fromJSON('["policy-gate-override","leak-review-override","security-review-override","semantic-review-override","code-review-override"]'), github.event.label.name)) }}
+    # GitHub counts a skipped job as a passed required check, so an event that judges nothing gets another name.
+    name: ${{ (github.event.action != 'closed' || !github.event.pull_request.merged) && !((github.event.action == 'labeled' || github.event.action == 'unlabeled') && !contains(fromJSON('["policy-gate-override","leak-review-override","security-review-override","semantic-review-override","code-review-override"]'), github.event.label.name)) && 'AI Merge Gate' || 'AI Merge Gate (nothing to judge)' }}
+    if: ${{ always() && (github.event.action != 'closed' || !github.event.pull_request.merged) && !((github.event.action == 'labeled' || github.event.action == 'unlabeled') && !contains(fromJSON('["policy-gate-override","leak-review-override","security-review-override","semantic-review-override","code-review-override"]'), github.event.label.name)) }}
     needs: [gitleaks, router, leak, security, semantic, size]
     # Needs no router or OpenBao: a hosted runner keeps it from queueing behind the self-hosted review pool.
     runs-on: ubuntu-24.04
@@ -188,9 +189,7 @@ jobs:
       checks: read
       contents: read
     env:
-      IS_DRAFT: ${{ github.event.pull_request.draft }}
       REPO_PRIVATE: ${{ github.event.repository.private }}
-      ROUTER_AVAILABLE: ${{ needs.router.outputs.available }}
       GITLEAKS_RESULT: ${{ needs.gitleaks.result }}
       LEAK_RESULT: ${{ needs.leak.result }}
       SECURITY_RESULT: ${{ needs.security.result }}
@@ -230,24 +229,10 @@ jobs:
             LEAK_RESULT=success
           fi
           for result in "$GITLEAKS_RESULT" "$LEAK_RESULT" "$SECURITY_RESULT" "$SEMANTIC_RESULT"; do
-            case "$result" in
-              success)
-                ;;
-              skipped)
-                if [[ "$IS_DRAFT" != "true" && "$ROUTER_AVAILABLE" == "true" ]]; then
-                  echo "::error::A required scan or review was skipped for a non-draft pull request."
-                  exit 1
-                fi
-                ;;
-              failure|cancelled)
-                echo "::error::A required scan or review concluded with $result."
-                exit 1
-                ;;
-              *)
-                echo "::error::A required scan or review has an unexpected conclusion: $result"
-                exit 1
-                ;;
-            esac
+            if [[ "$result" != "success" ]]; then
+              echo "::error::A required scan or review concluded with $result."
+              exit 1
+            fi
           done
           # The size job is skipped for pull requests created before the size-gate cutoff.
           case "$SIZE_RESULT" in
@@ -257,4 +242,4 @@ jobs:
               exit 1
               ;;
           esac
-          echo "All required scans and reviews passed or were skipped on a draft pull request."
+          echo "All required scans and reviews passed."

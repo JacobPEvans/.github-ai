@@ -53,7 +53,8 @@ test('every reusable gate job skips a closed pull request', () => {
   for (const name of ['_ai-merge-gate.yml', '_ai-merge-gate-oidc.yml']) {
     const reusable = workflow(name);
     for (const [job, config] of Object.entries(reusable.jobs)) {
-      expect(config.if, `${name}:${job}`).toContain("github.event.action != 'closed'");
+      if (config.needs === 'router') expect(config.if, `${name}:${job}`).toStartWith("needs.router.outputs.available == 'true'");
+      else expect(config.if, `${name}:${job}`).toContain("github.event.action != 'closed'");
     }
   }
 });
@@ -66,7 +67,8 @@ test('both reusable gates skip unrelated label events without cancelling reviews
     expect(group).toContain("format('-ignored-{0}', github.run_id)");
     expect(reusable.concurrency['cancel-in-progress']).toBe(true);
 
-    const conditions = [group, ...Object.entries(reusable.jobs).map(([job, config]) => {
+    // The review jobs need the router job, so they skip with it.
+    const conditions = [group, ...Object.entries(reusable.jobs).filter(([, config]) => config.needs !== 'router').map(([job, config]) => {
       expect(config.if, `${name}:${job}`).toContain(`!${ignoredCondition}`);
       return config.if;
     })].map(ignoredConditionIn);
@@ -176,25 +178,22 @@ test('the gate fails when a pull request closes without merging', () => {
   }
 });
 
-test('the final check waits for every required job and only accepts draft skips', () => {
+test('the final check always runs and passes only when every required review passed', () => {
   const final = gate.jobs.gate;
+  const judged = "(github.event.action != 'closed' || !github.event.pull_request.merged) && !" + ignoredCondition;
   expect(final.needs).toEqual(fixture.required_jobs);
-  expect(final.if).toBe("${{ !cancelled() && (github.event.action != 'closed' || !github.event.pull_request.merged) && !" + ignoredCondition + " }}");
+  expect(final.if).toBe('${{ always() && ' + judged + ' }}');
+  // A skipped job counts as a passed required check, so it must not carry the required name.
+  expect(final.name).toBe('${{ ' + judged + " && 'AI Merge Gate' || 'AI Merge Gate (nothing to judge)' }}");
   expect(final.steps[1].run).toContain('copilot');
   const script = final.steps[2].run;
-  expect(script).toContain('failure|cancelled)');
-  expect(script).toContain('skipped)');
-  expect(script).toContain('IS_DRAFT');
-  expect(script).toContain('unexpected conclusion');
 
   for (const scenario of fixture.gate_scenarios) {
     const [gitleaks, leak, security, semantic, size] = scenario.results;
     const result = spawnSync('/bin/bash', ['-c', script], {
       encoding: 'utf8',
       env: {
-        IS_DRAFT: String(scenario.draft),
         REPO_PRIVATE: String(scenario.private ?? false),
-        ROUTER_AVAILABLE: 'true',
         GITLEAKS_RESULT: gitleaks,
         LEAK_RESULT: leak,
         SECURITY_RESULT: security,

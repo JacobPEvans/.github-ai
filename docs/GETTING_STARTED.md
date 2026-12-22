@@ -47,6 +47,10 @@ Trigger the caller on `pull_request` types `opened`, `ready_for_review`, `synchr
 sees an override label until the next push.
 Only changes to the five verdict override labels start reviews; other label events skip without cancelling an in-flight run.
 
+The `AI Merge Gate` check passes only when every required review passed. A cancelled, skipped or missing review fails it, also on a draft
+and in a repository without the router secrets. Only the leak review may skip, and only in a private repository.
+An event that judges nothing, such as another label, reports under a different check name, so the check can be a required one.
+
 Run the caller on a test PR and verify that both the security and semantic
 review jobs publish their verdict checks before switching other repositories
 to that release.
