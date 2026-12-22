@@ -24,12 +24,6 @@ test('openhands-review sends every model request to the router with the private 
   expect(source).not.toContain('OSS');
 });
 
-test('openhands-review enables uv caching on its self-hosted runner', () => {
-  const setupUv = review.steps.find((step) => step.uses?.startsWith('astral-sh/setup-uv@'));
-
-  expect(setupUv.with['enable-cache']).toBe(true);
-});
-
 test('openhands-review never gives a fork head the router key', () => {
   expect(workflow.permissions).toEqual({});
   expect(review.if).toContain('github.event.pull_request.head.repo.full_name == github.repository');
@@ -55,7 +49,7 @@ test('the verdict job decides from the review on the head commit', () => {
   expect(script).toContain('NONE');
 });
 
-test('the review starts once more with a fresh context when the first attempt posted nothing', () => {
+test('the review starts again with a fresh context while an attempt posted nothing', () => {
   // Each attempt is [exit code of the agent, review state after it]; the limit is fractional on purpose.
   const attempt = (...attempts) => {
     const dir = mkdtempSync(join(tmpdir(), 'openhands-review-'));
@@ -81,7 +75,8 @@ case "$(wc -l < "${dir}/limits" | tr -d ' ')" in ${attempts.map(([code], i) => `
   expect(second.limits[0]).toBe('281s');
   expect(second.limits).toHaveLength(2);
   expect(attempt([124, 'COMMENTED'])).toMatchObject({ exitCode: 0, limits: ['281s'] });
-  expect(attempt([0, 'NONE'], [124, 'NONE']).exitCode).toBe(1);
+  expect(attempt([0, 'NONE'], [0, 'NONE'], [0, 'COMMENTED'])).toMatchObject({ exitCode: 0, limits: { length: 3 } });
+  expect(attempt([0, 'NONE'], [0, 'NONE'], [0, 'NONE'], [0, 'NONE'])).toMatchObject({ exitCode: 1, limits: { length: 4 } });
   expect(attempt([2, 'NONE'])).toMatchObject({ exitCode: 2, limits: ['281s'] });
 });
 

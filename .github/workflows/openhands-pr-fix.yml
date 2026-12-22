@@ -121,9 +121,8 @@ jobs:
       - id: skill
         if: steps.precheck.outputs.run_agent == 'true'
         env:
-          ITERATE_SKILL_URL: https://raw.githubusercontent.com/OpenHands/extensions/76c7aa6fdc45bbc6e8e4f93a38370886f44d690b/skills/iterate/SKILL.md # pinned third-party ref
           RENDERED_PROMPT: ${{ steps.prompt.outputs.content }}
-        run: bash ".ai-workflows/.github/scripts/openhands-pr-fix/fetch-iterate-skill.sh"
+        run: bash ".ai-workflows/.github/scripts/openhands-pr-fix/add-iterate-skill.sh"
       - if: steps.precheck.outputs.run_agent == 'true'
         continue-on-error: true
         uses: ./.ai-workflows/.github/actions/run-ai-agent
