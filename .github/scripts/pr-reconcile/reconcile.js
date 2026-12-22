@@ -73,7 +73,9 @@ const NO_VERDICT = /review the diff|openhands\/review/i;
 const RERUN_CHECKS = new RegExp(`${NO_VERDICT.source}|uses resolve`, 'i');
 const RERUN_CONTEXT = 'pr-reconcile-rerun';
 const RERUN_MAX = 2;
-const GATEWAY_STEP = /gateway unavailab/i;
+// The step of a Policy gate job that fails on a finding. A caller on an earlier release enforces inside the publish
+// action, which GitHub lists as one step.
+const VERDICT_STEP = /enforce the verdict|policy gate publish action/i;
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -279,12 +281,12 @@ async function rerunFirst(github, owner, repo, pr, runs, broken, statuses, down)
   return { outcome: 'rerun', check: name };
 }
 
-// A Policy gate job that failed in its gateway-unavailability step stopped before a verdict: re-run, never fixed.
-async function gatewayDown(github, owner, repo, check) {
+// A Policy gate job that failed in any other step, or ran out of time, gave no verdict: re-run, never fixed.
+async function stoppedBeforeVerdict(github, owner, repo, check) {
   const job = /\/job\/(\d+)/.exec(check.details_url || '')?.[1];
   if (!/policy gate/i.test(check.name) || !job) return false;
   const { data } = await github.rest.actions.getJobForWorkflowRun({ owner, repo, job_id: Number(job) });
-  return (data.steps || []).some((step) => step.conclusion === 'failure' && GATEWAY_STEP.test(step.name));
+  return !(data.steps || []).some((step) => step.conclusion === 'failure' && VERDICT_STEP.test(step.name));
 }
 
 async function startCiFix(github, owner, repo, pr, settings, statuses = []) {
@@ -297,7 +299,7 @@ async function startCiFix(github, owner, repo, pr, settings, statuses = []) {
       && check.app && check.app.slug === 'github-actions')
     .sort(byName);
   const down = new Set();
-  for (const check of broken) if (await gatewayDown(github, owner, repo, check)) down.add(check);
+  for (const check of broken) if (await stoppedBeforeVerdict(github, owner, repo, check)) down.add(check);
   const rerun = await rerunFirst(github, owner, repo, pr, runs, broken, statuses, down);
   if (rerun) return rerun;
   const failures = broken.filter((check) => check.conclusion === 'failure' && !down.has(check));
