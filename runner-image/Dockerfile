@@ -42,7 +42,7 @@ RUN apt-get -qq update && apt-get -qq upgrade -y --no-install-recommends \
     && ln -s /home/runner/externals/node24/bin/node /usr/local/bin/node
 COPY --from=openhands /opt /opt
 COPY --from=python --chown=runner /opt /opt
-COPY --from=actions /opt /opt
+COPY --from=actions --chown=runner /opt /opt
 ENV AGENT_TOOLSDIRECTORY=/opt/hostedtoolcache ACTIONS_RUNNER_ACTION_ARCHIVE_CACHE=/opt/actions
 USER runner
 # Start every tool once: an image with a broken tool is not built, so it is never published.
