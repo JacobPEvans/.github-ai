@@ -186,33 +186,6 @@ describe('shared check-run helper', () => {
     expect(writes(w)[0].method).toBe('POST');
   });
 
-  it('update with no matching run writes nothing and exits 0', () => {
-    const w = workdir();
-    const result = invoke(w, script, ['update', 'policy-gate', 'success', 'Policy gate', 'Clean.']);
-
-    expect(result.exitCode).toBe(0);
-    expect(writes(w)).toEqual([]);
-  });
-
-  it('update PATCHes a matching run', () => {
-    const w = workdir();
-    const result = invoke(w, script, ['update', 'policy-gate', 'success', 'Policy gate', 'Clean.'], {
-      runs: { check_runs: [runRecord(43, 'policy-gate')] },
-    });
-
-    expect(result.exitCode).toBe(0);
-    expect(writes(w)).toHaveLength(1);
-    expect(writes(w)[0]).toEqual({
-      method: 'PATCH',
-      path: 'repos/dryvist/example/check-runs/43',
-      body: {
-        status: 'completed',
-        conclusion: 'success',
-        output: { title: 'Policy gate', summary: 'Clean.' },
-      },
-    });
-  });
-
   it('falls back to POST with a warning when the lookup fails', () => {
     const w = workdir();
     const result = invoke(w, script, ['upsert', 'security-review', 'neutral', 'Security review', 'gateway unavailable'], {

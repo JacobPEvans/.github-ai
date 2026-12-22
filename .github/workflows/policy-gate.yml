@@ -3,10 +3,9 @@
 # Scores a pull request's diff through the org's model router against one
 # fixed rubric, chosen by the `rubric` input, and posts one sticky PR comment
 # with the verdict. `policy` (the default) is the five-check policy gate (DRY,
-# native-first, disclosure, missing-test, token-budget). `security`, `leak` and
-# `semantic` are advisory reviews of the same diff. Those three also post a
-# check run on the verdict; each rubric has its own check name, comment marker
-# and override label, so one caller can run several on one pull request.
+# native-first, disclosure, missing-test, token-budget). `security`, `leak`,
+# `semantic` and `code` review the same diff. Each rubric has its own comment
+# marker and override label, so one caller can run several on one pull request.
 #
 # Advisory by default: a finding never fails the job unless the caller passes
 # `blocking: true`. The rubric's override label (`policy-gate-override` for
@@ -14,20 +13,18 @@
 # publishes one audit line to the ntfy hub instead - an escape hatch that is
 # visible, not silent.
 #
-# Same router contract as docs-drift.yml. Every rubric uses one stable check
-# run on the head commit. A failed router request is not a review finding: the
-# check run and the job fail, and the summary names the error class. A rerun after
-# recovery updates that same run. Neutral never means pass.
-# Blocking leak findings stay advisory before LEAK_ADVISORY_END_DATE and fail on
-# and after it. Security and semantic findings remain blocking throughout.
+# Same router contract as docs-drift.yml. A failed router request is not a
+# review finding: the job fails before its last step, and the summary names the
+# error class. Only the step `Enforce the verdict` fails on a finding, so PR
+# Reconcile can tell a verdict from a review that did not happen.
 # It needs a runner that can reach the router. Never make it a required
 # check while `blocking` is false - an advisory check has nothing to
 # require.
 #
-# Two jobs. `review` calls the router on the untrusted pull request text and diff and
-# stages the verdict as an artifact. It holds no GitHub App key or App id. `gate` checks
-# the staged verdict against its schema, renders it, and posts the comment and check run.
-# Only `gate` holds the App key; the router key stays in `review`.
+# One job, so a review waits for a runner once. The pull request's files are read
+# as data and never run: symbolic links are checked out as plain files, so no path
+# in them leads to the scripts of this repository. The router key goes to the
+# review step only, and no GitHub App key is used.
 #
 # This is a reusable workflow that can be called from other repositories.
 #
@@ -38,15 +35,11 @@
 # whole calling workflow for any consumer that grants read only, while
 # declaring `contents: read` alone would strip write from callers that do
 # grant it. Inheriting the caller's grant is the only shape that serves
-# both, so both jobs inherit it. The sticky comment step needs
+# both. The sticky comment step needs
 # `pull-requests: write` on the CALLING workflow; without it that step fails
 # and posts nothing, which is the documented advisory behaviour.
 
 name: Policy Gate
-
-# Blocking leak findings become enforceable on this UTC date.
-env:
-  LEAK_ADVISORY_END_DATE: "2026-11-23"
 
 on:
   workflow_call:
@@ -87,8 +80,7 @@ on:
         description: >-
           When false (the default, advisory rollout), a failing check posts
           the comment and still exits 0. When true, a failing check fails
-          the job - except leak findings before LEAK_ADVISORY_END_DATE and
-          unless the rubric's override label is on the pull request.
+          the job, unless the rubric's override label is on the pull request.
         type: boolean
         required: false
         default: false
@@ -111,11 +103,7 @@ on:
           not failed, when this is absent.
         required: false
       GH_APP_CLAUDE_BOT_PRIVATE_KEY:
-        description: >-
-          Deprecated: the check-run token comes from OpenBao when the caller
-          grants id-token: write and the runner sets OPENBAO_ADDR. Otherwise
-          this private key of the Claude bot App mints it. Without either, the
-          gateway path fails the job.
+        description: Not used. Accepted so that a caller that passes it still starts.
         required: false
 
 # One group per pull request and rubric: GitHub keeps one pending run per group and cancels the older pending one,
@@ -125,18 +113,10 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  review:
-    name: Review the diff
+  gate:
+    name: Policy gate
     runs-on: ${{ inputs.runner_label || 'self-hosted' }}
     timeout-minutes: ${{ github.event_name == 'pull_request' && 5 || 30 }}
-    # Names derived from the rubric. The policy values are the names this
-    # workflow has always used, so the policy path is unchanged.
-    env:
-      REVIEW_NAME: ${{ inputs.rubric == 'policy' && 'policy-gate' || format('{0}-review', inputs.rubric) }}
-      OVERRIDE_LABEL: ${{ inputs.rubric == 'policy' && 'policy-gate-override' || format('{0}-review-override', inputs.rubric) }}
-    outputs:
-      has_override: ${{ steps.policy-gate-review.outputs.has_override }}
-      verdict_status: ${{ steps.policy-gate-review.outputs.verdict_status }}
     steps:
       - name: Check the rubric name
         env:
@@ -160,6 +140,10 @@ jobs:
           ref: ${{ github.event.pull_request.head.sha }}
           fetch-depth: 0
           persist-credentials: false
+        env:
+          GIT_CONFIG_COUNT: 1
+          GIT_CONFIG_KEY_0: core.symlinks
+          GIT_CONFIG_VALUE_0: "false"
 
       - name: Checkout ai-workflows scripts
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -171,6 +155,7 @@ jobs:
             .github/actions/checkout-prompts
             .github/actions/rubric-verdict
             .github/actions/policy-gate-review
+            .github/actions/policy-gate-publish
           path: .ai-workflows
           persist-credentials: false
 
@@ -182,70 +167,24 @@ jobs:
           model: ${{ inputs.model }}
           max-diff-kb: ${{ inputs.max_diff_kb }}
           max-tokens: ${{ inputs.max_tokens }}
-          handoff-dir: handoff
+          handoff-dir: ${{ runner.temp }}/handoff
           llm-router-base-url: ${{ secrets.LLM_ROUTER_BASE_URL }}
           llm-router-api-key: ${{ secrets.LLM_ROUTER_API_KEY }}
 
-      - name: Upload the verdict handoff
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: ${{ env.REVIEW_NAME }}-handoff-${{ github.run_id }}
-          path: handoff/verdict.json
-          if-no-files-found: ignore
-          retention-days: 1
-
-  gate:
-    name: Policy gate
-    needs: [review]
-    # Runs after a failed review too, so the check reports the failure rather than
-    # being skipped. The first step below fails the job when the review did not succeed.
-    # A cancelled workflow run skips this job.
-    if: ${{ !cancelled() }}
-    runs-on: ${{ inputs.runner_label || 'self-hosted' }}
-    timeout-minutes: ${{ github.event_name == 'pull_request' && 5 || 30 }}
-    env:
-      REVIEW_NAME: ${{ inputs.rubric == 'policy' && 'policy-gate' || format('{0}-review', inputs.rubric) }}
-      REVIEW_TITLE: ${{ inputs.rubric == 'security' && 'Security review' || inputs.rubric == 'leak' && 'Leak review' || inputs.rubric == 'semantic' && 'Semantic review' || inputs.rubric == 'code' && 'Code review' || 'Policy gate' }}
-      OVERRIDE_LABEL: ${{ inputs.rubric == 'policy' && 'policy-gate-override' || format('{0}-review-override', inputs.rubric) }}
-    steps:
-      - name: Require the review job to succeed
-        if: needs.review.result != 'success'
-        shell: bash
-        run: |
-          echo "::error::The review job did not succeed, so there is no verdict to publish."
-          exit 1
-
-      # Only this job checks out the trusted scripts it runs with the App token. It never
-      # checks out the pull request.
-      - name: Checkout ai-workflows scripts
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          repository: JacobPEvans/.github-ai
-          ref: ${{ job.workflow_sha }}
-          sparse-checkout: |
-            .github/scripts
-            .github/actions/policy-gate-publish
-          path: .ai-workflows
-          persist-credentials: false
-
-      - name: Download the verdict handoff
-        if: needs.review.outputs.verdict_status == 'ok'
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          name: ${{ env.REVIEW_NAME }}-handoff-${{ github.run_id }}
-          path: handoff
-
-      - name: Run the policy gate publish action
+      - name: Publish the verdict
+        id: publish
         uses: ./.ai-workflows/.github/actions/policy-gate-publish
         with:
           rubric: ${{ inputs.rubric }}
           model: ${{ inputs.model }}
-          blocking: ${{ inputs.blocking }}
-          leak-advisory-end-date: ${{ env.LEAK_ADVISORY_END_DATE }}
-          handoff-dir: handoff
-          has-override: ${{ needs.review.outputs.has_override }}
-          verdict-status: ${{ needs.review.outputs.verdict_status }}
+          handoff-dir: ${{ runner.temp }}/handoff
+          has-override: ${{ steps.policy-gate-review.outputs.has_override }}
+          verdict-status: ${{ steps.policy-gate-review.outputs.verdict_status }}
           ntfy-base-url: ${{ secrets.NTFY_BASE_URL }}
-          gh-app-claude-bot-private-key: ${{ secrets.GH_APP_CLAUDE_BOT_PRIVATE_KEY }}
-          gh-app-claude-bot-id: ${{ vars.GH_APP_CLAUDE_BOT_ID }}
-          app-key-configured: ${{ secrets.GH_APP_CLAUDE_BOT_PRIVATE_KEY != '' }}
+
+      - name: Enforce the verdict
+        if: inputs.blocking && steps.publish.outputs.failed == 'true'
+        shell: bash
+        run: |
+          echo "::error::The review found a blocking problem; see its comment on the pull request."
+          exit 1

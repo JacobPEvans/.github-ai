@@ -20,7 +20,8 @@
 #   CHECK_HEAD_SHA    commit the check run attaches to (required)
 #   CHECK_APP_SLUG    app slug used to select an existing check run (optional)
 #   CHECK_APP_ID      numeric App ID used instead when the slug is empty (optional)
-#   CHECK_NAME        optional: overrides the default check-run name
+#   CHECK_NAME        optional: overrides the default check-run name; empty posts no check run,
+#                     for a job that is itself the check
 #   CHECK_SUMMARY     optional: overrides the check-run summary
 #   GITHUB_REPOSITORY owner/repo, set by the runner
 #   NTFY_BASE_URL     optional: the alert is skipped when unset
@@ -146,7 +147,7 @@ report() {
     echo "::warning::$job: $line"
   fi
 
-  create_check "$job" "$reason" "$conclusion" || check_status=$?
+  [ "${CHECK_NAME-unset}" = "" ] || create_check "$job" "$reason" "$conclusion" || check_status=$?
   send_alert "$job" "$line"
   if [ "$check_status" -ne 0 ]; then
     return "$check_status"

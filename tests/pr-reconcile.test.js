@@ -588,7 +588,7 @@ describe('reconcile', () => {
     ]);
   });
 
-  it('re-runs a Policy gate job that failed in its gateway step, and after two re-runs leaves it alone', async () => {
+  it('re-runs a Policy gate job that stopped before a verdict, and after two re-runs leaves it alone', async () => {
     process.env.CI_FIX_WORKFLOW = 'openhands-ci-fix.yml';
     const name = 'gate / Semantic review / Policy gate';
     const check = checkRun({ name, details_url: 'https://github.com/test-owner/test-repo/actions/runs/424242/job/77' });
@@ -598,7 +598,7 @@ describe('reconcile', () => {
     ]) {
       const gh = github(pr(), { statuses });
       gh.rest.actions.getJobForWorkflowRun = mock().mockResolvedValue({
-        data: { steps: [{ name: 'Report gateway unavailability', conclusion: 'failure' }] },
+        data: { steps: [{ name: 'Publish the verdict', conclusion: 'failure' }, { name: 'Enforce the verdict', conclusion: 'skipped' }] },
       });
       gh.paginate.mockResolvedValueOnce([check]);
       const [event] = await run({ github: gh, context: createMockContext(), core });
