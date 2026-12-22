@@ -5,6 +5,19 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/),
 and this project adheres to [Semantic Versioning](https://semver.org/).
 
+## [4.5.0](https://github.com/JacobPEvans/.github-ai/compare/v4.4.0...v4.5.0) (2026-12-22)
+
+
+### Bug Fixes
+
+* **ai-merge-gate:** judge every review so the check can be required ([#460](https://github.com/JacobPEvans/.github-ai/issues/460)) ([aa02414](https://github.com/JacobPEvans/.github-ai/commit/aa024144ec1041a9d9c57d7c3c00cd5083c019d6))
+* **gateway:** retry failed model requests, then fail the check ([#455](https://github.com/JacobPEvans/.github-ai/issues/455)) ([2676160](https://github.com/JacobPEvans/.github-ai/commit/267616097d24f46690a76e3f625878a54183e15d))
+* **openhands-review:** dismiss superseded change requests ([#458](https://github.com/JacobPEvans/.github-ai/issues/458)) ([7dba1d9](https://github.com/JacobPEvans/.github-ai/commit/7dba1d9f412d30f69f5f24ba916934ded87b3aad))
+* **openhands-review:** start a second attempt inside the time limit ([#463](https://github.com/JacobPEvans/.github-ai/issues/463)) ([8772a2d](https://github.com/JacobPEvans/.github-ai/commit/8772a2dc39234b0619624f8e9b84cc1ca81d4edc))
+* **pr-reconcile:** re-run failed checks once before a fix ([#462](https://github.com/JacobPEvans/.github-ai/issues/462)) ([d6e2d39](https://github.com/JacobPEvans/.github-ai/commit/d6e2d39e5e4a3190da9cc5fae8fe92908908150f))
+* **pr-size-gate:** don't count installed skill folders ([#461](https://github.com/JacobPEvans/.github-ai/issues/461)) ([f203497](https://github.com/JacobPEvans/.github-ai/commit/f20349751fe6d8dd1f0bd0729a27b92c865f3703))
+* **rubric-verdict:** put the pull request text after the diff ([#456](https://github.com/JacobPEvans/.github-ai/issues/456)) ([19254e0](https://github.com/JacobPEvans/.github-ai/commit/19254e0e618ac69b47cd7daed5ef655f4965f57d))
+
 ## [4.4.0](https://github.com/JacobPEvans/.github-ai/compare/v4.3.0...v4.4.0) (2026-12-21)
 
 
