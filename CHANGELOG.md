@@ -5,6 +5,13 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/),
 and this project adheres to [Semantic Versioning](https://semver.org/).
 
+## [4.6.0](https://github.com/JacobPEvans/.github-ai/compare/v4.5.0...v4.6.0) (2026-12-22)
+
+
+### Features
+
+* **policy-gate:** review and publish a verdict in one job ([#464](https://github.com/JacobPEvans/.github-ai/issues/464)) ([a96aee2](https://github.com/JacobPEvans/.github-ai/commit/a96aee26639d18ffa347278416e38e5cecf1ebc7))
+
 ## [4.5.0](https://github.com/JacobPEvans/.github-ai/compare/v4.4.0...v4.5.0) (2026-12-22)
 
 
