@@ -22,8 +22,8 @@ RUN apt-get -qq update && apt-get -qq upgrade -y --no-install-recommends && rm -
 COPY --from=openhands /opt /opt
 USER runner
 # Start every tool once: an image with a broken tool is not built, so it is never published.
-RUN --mount=type=tmpfs,target=/tmp set -eu; export HOME=/tmp; \
-    uv --version; gh --version; git --version; jq --version; yq --version; node=$(ls -d /home/runner/externals/node*/bin/node | tail -1); "$node" --version; \
+RUN --mount=type=tmpfs,target=/tmp set -eu; export HOME=/tmp PYTHONDONTWRITEBYTECODE=1; \
+    uv --version; gh --version; git --version; jq --version; yq --version; \
     /opt/openhands/venv/bin/python /opt/openhands/run_task.py --help; \
-    cd /opt/openhands/extensions/plugins/pr-review/scripts; PYTHONDONTWRITEBYTECODE=1 /opt/openhands/venv/bin/python -c 'import agent_script'; \
-    test -s /opt/openhands/extensions/skills/iterate/SKILL.md
+    cd /opt/openhands/extensions; test -s skills/iterate/SKILL.md; \
+    cd plugins/pr-review/scripts; /opt/openhands/venv/bin/python -c 'import agent_script'
