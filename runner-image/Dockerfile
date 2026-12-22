@@ -18,12 +18,14 @@ FROM base
 LABEL org.opencontainers.image.source=https://github.com/JacobPEvans/.github-ai
 USER root
 # The weekly rebuild brings Ubuntu's updates between two releases of the base image.
-RUN apt-get -qq update && apt-get -qq upgrade -y --no-install-recommends && rm -rf /var/lib/apt/lists/*
+RUN apt-get -qq update && apt-get -qq upgrade -y --no-install-recommends \
+    && apt-get -qq install -y --no-install-recommends gettext-base && rm -rf /var/lib/apt/lists/* \
+    && ln -s /home/runner/externals/node24/bin/node /usr/local/bin/node
 COPY --from=openhands /opt /opt
 USER runner
 # Start every tool once: an image with a broken tool is not built, so it is never published.
 RUN --mount=type=tmpfs,target=/tmp set -eu; export HOME=/tmp PYTHONDONTWRITEBYTECODE=1; \
-    uv --version; gh --version; git --version; jq --version; yq --version; \
+    uv --version; gh --version; git --version; jq --version; yq --version; envsubst --version; node --version; \
     /opt/openhands/venv/bin/python /opt/openhands/run_task.py --help; \
     cd /opt/openhands/extensions; test -s skills/iterate/SKILL.md; \
     cd plugins/pr-review/scripts; /opt/openhands/venv/bin/python -c 'import agent_script'
