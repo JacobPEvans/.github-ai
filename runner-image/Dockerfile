@@ -14,6 +14,25 @@ RUN UV_PYTHON_INSTALL_DIR=/opt/python UV_PROJECT_ENVIRONMENT=/opt/openhands/venv
     && cp /src/examples/03_github_workflows/01_basic_action/agent_script.py /opt/openhands/run_task.py
 ADD --checksum=f51ce01c12b7f398f1217b8c3ce6267881ba93af https://github.com/OpenHands/extensions.git#v0.46.0 /opt/openhands/extensions
 
+# Python 3.14 in the layout of GitHub's tool cache, where actions/setup-python looks before it downloads.
+FROM base AS python
+USER root
+ENV UV_PYTHON_INSTALL_DIR=/opt/python
+RUN uv python install --no-bin 3.14 \
+    && python="$(uv python find --managed-python --resolve-links 3.14)" && home="${python%/bin/*}" \
+    && rm "$home/lib/python3.14/EXTERNALLY-MANAGED" \
+    && cache="/opt/hostedtoolcache/Python/$("$python" -c 'import platform; print(platform.python_version())')" \
+    && mkdir -p "$cache" && ln -s "$home" "$cache/x64" && touch "$cache/x64.complete"
+
+# The actions that the shared workflows pin by commit, under the names the runner looks for before it downloads.
+FROM base AS actions
+USER root
+SHELL ["/bin/bash", "-euo", "pipefail", "-c"]
+RUN --mount=type=bind,from=repository,source=.github,target=/src \
+    grep -rhoE 'uses: [^ ./]+/[^ @]+@[0-9a-f]{40}' /src | grep -v '/.github/' | sort -u \
+      | sed -E 's|uses: ([^/]+)/([^/@]+)[^@]*@(.*)|url = "https://codeload.github.com/\1/\2/tar.gz/\3"\noutput = "/opt/actions/\1_\2/\3.tar.gz"|' \
+      | curl --fail --silent --show-error --location --retry 3 --create-dirs --config -
+
 FROM base
 LABEL org.opencontainers.image.source=https://github.com/JacobPEvans/.github-ai
 USER root
@@ -22,10 +41,15 @@ RUN apt-get -qq update && apt-get -qq upgrade -y --no-install-recommends \
     && apt-get -qq install -y --no-install-recommends gettext-base && rm -rf /var/lib/apt/lists/* \
     && ln -s /home/runner/externals/node24/bin/node /usr/local/bin/node
 COPY --from=openhands /opt /opt
+COPY --from=python --chown=runner /opt /opt
+COPY --from=actions /opt /opt
+ENV AGENT_TOOLSDIRECTORY=/opt/hostedtoolcache ACTIONS_RUNNER_ACTION_ARCHIVE_CACHE=/opt/actions
 USER runner
 # Start every tool once: an image with a broken tool is not built, so it is never published.
 RUN --mount=type=tmpfs,target=/tmp set -eu; export HOME=/tmp PYTHONDONTWRITEBYTECODE=1; \
     uv --version; gh --version; git --version; jq --version; yq --version; envsubst --version; node --version; \
+    /opt/hostedtoolcache/Python/3.14.*/x64/bin/python -m pip --version; \
+    for archive in /opt/actions/*/*.tar.gz; do tar -tzf "$archive" >/dev/null; done; \
     /opt/openhands/venv/bin/python /opt/openhands/run_task.py --help; \
     cd /opt/openhands/extensions; test -s skills/iterate/SKILL.md; \
     cd plugins/pr-review/scripts; /opt/openhands/venv/bin/python -c 'import agent_script'

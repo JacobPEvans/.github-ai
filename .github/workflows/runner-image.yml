@@ -39,5 +39,6 @@ jobs:
       - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
           context: runner-image
+          build-contexts: repository=.
           push: ${{ github.event_name != 'pull_request' }}
           tags: ghcr.io/jacobpevans/actions-runner:latest
