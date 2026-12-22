@@ -1,5 +1,5 @@
 const { expect, test } = require('bun:test');
-const { chmodSync, mkdtempSync, readFileSync, symlinkSync, writeFileSync } = require('fs');
+const { chmodSync, mkdirSync, mkdtempSync, readFileSync, symlinkSync, writeFileSync } = require('fs');
 const { tmpdir } = require('os');
 const { join } = require('path');
 
@@ -55,13 +55,34 @@ test('the verdict job decides from the review on the head commit', () => {
   expect(script).toContain('NONE');
 });
 
-test('the review job retries once when the agent ends without posting a review', () => {
-  expect(run.run).toContain('for attempt in 1 2');
-  expect(run.run).toContain('review-state.sh');
-  // Shell arithmetic rejects a fractional limit such as 7.5, which `timeout` accepts.
-  expect(run.run).not.toContain('TIME_LIMIT_MINUTES * 60');
-  expect(run.run).toContain("m * 60");
-  expect(run.env.HEAD_SHA).toBe('${{ github.event.pull_request.head.sha }}');
+test('the review starts once more with a fresh context when the first attempt posted nothing', () => {
+  // Each attempt is [exit code of the agent, review state after it]; the limit is fractional on purpose.
+  const attempt = (...attempts) => {
+    const dir = mkdtempSync(join(tmpdir(), 'openhands-review-'));
+    const scripts = join(dir, '.ai-workflows/.github/scripts/openhands');
+    mkdirSync(scripts, { recursive: true });
+    mkdirSync(join(dir, 'pr-repo'));
+    writeFileSync(join(dir, 'limits'), '');
+    writeFileSync(join(dir, 'timeout'), `#!/usr/bin/env bash
+echo "$2" >> "${dir}/limits"
+case "$(wc -l < "${dir}/limits" | tr -d ' ')" in ${attempts.map(([code], i) => `${i + 1}) exit ${code} ;;`).join(' ')} esac
+`);
+    chmodSync(join(dir, 'timeout'), 0o755);
+    writeFileSync(join(scripts, 'review-state.sh'), `case "$(wc -l < "${dir}/limits" | tr -d ' ')" in ${attempts.map(([, state], i) => `${i + 1}) echo ${state} ;;`).join(' ')} esac
+`);
+    const { exitCode } = Bun.spawnSync(['bash', '-c', run.run], {
+      cwd: join(dir, 'pr-repo'),
+      env: { PATH: `${dir}:${process.env.PATH}`, TIME_LIMIT_MINUTES: '7.5', HEAD_SHA: 'head1' },
+    });
+    return { exitCode, limits: readFileSync(join(dir, 'limits'), 'utf8').trim().split('\n') };
+  };
+  const second = attempt([124, 'NONE'], [0, 'COMMENTED']);
+  expect(second.exitCode).toBe(0);
+  expect(second.limits[0]).toBe('281s');
+  expect(second.limits).toHaveLength(2);
+  expect(attempt([124, 'COMMENTED'])).toMatchObject({ exitCode: 0, limits: ['281s'] });
+  expect(attempt([0, 'NONE'], [124, 'NONE']).exitCode).toBe(1);
+  expect(attempt([2, 'NONE'])).toMatchObject({ exitCode: 2, limits: ['281s'] });
 });
 
 // Runs the verdict step with a stub `gh` that filters a reviews fixture and logs every dismissal.

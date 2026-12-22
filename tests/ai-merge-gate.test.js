@@ -1,6 +1,7 @@
 const { expect, test } = require('bun:test');
 const { spawnSync } = require('child_process');
-const { readFileSync } = require('fs');
+const { mkdtempSync, readFileSync, rmSync, writeFileSync } = require('fs');
+const { tmpdir } = require('os');
 const { join } = require('path');
 
 const fixture = JSON.parse(readFileSync(join(__dirname, 'fixtures', 'ai-merge-gate.json'), 'utf8'));
@@ -8,17 +9,6 @@ const workflow = (name) => Bun.YAML.parse(readFileSync(join('.github', 'workflow
 const frontdoor = workflow('ai-merge-gate.yml');
 const gate = workflow('_ai-merge-gate.yml');
 const guardedRunner = "${{ (!github.event.pull_request || github.event.pull_request.head.repo.full_name == github.repository) && inputs.runner_label || 'ubuntu-26.04' }}";
-const ignoredCondition = "((github.event.action == 'labeled' || github.event.action == 'unlabeled') && !contains(fromJSON('[\"policy-gate-override\",\"leak-review-override\",\"security-review-override\",\"semantic-review-override\",\"code-review-override\"]'), github.event.label.name))";
-const overrideLabels = [
-  'policy-gate-override', 'leak-review-override', 'security-review-override',
-  'semantic-review-override', 'code-review-override',
-];
-
-function ignoredConditionIn(text) {
-  const start = text.indexOf("((github.event.action == 'labeled'");
-  const end = text.indexOf('github.event.label.name))', start);
-  return start === -1 || end === -1 ? '' : text.slice(start, end + 'github.event.label.name))'.length);
-}
 
 test('the OIDC entry is the same graph with id-token: write and the fork runner guard on review jobs', () => {
   const oidc = workflow('_ai-merge-gate-oidc.yml');
@@ -53,31 +43,46 @@ test('every reusable gate job skips a closed pull request', () => {
   for (const name of ['_ai-merge-gate.yml', '_ai-merge-gate-oidc.yml']) {
     const reusable = workflow(name);
     for (const [job, config] of Object.entries(reusable.jobs)) {
-      expect(config.if, `${name}:${job}`).toContain("github.event.action != 'closed'");
+      if ([config.needs].flat().includes('router')) expect(config.if, `${name}:${job}`).toContain('needs.router.');
+      else expect(config.if, `${name}:${job}`).toContain("github.event.action != 'closed'");
     }
   }
 });
 
-test('both reusable gates skip unrelated label events without cancelling reviews', () => {
-  for (const name of ['_ai-merge-gate.yml', '_ai-merge-gate-oidc.yml']) {
-    const reusable = workflow(name);
-    const group = reusable.concurrency.group;
-    expect(group).toContain(ignoredCondition);
-    expect(group).toContain("format('-ignored-{0}', github.run_id)");
-    expect(reusable.concurrency['cancel-in-progress']).toBe(true);
-
-    const conditions = [group, ...Object.entries(reusable.jobs).map(([job, config]) => {
-      expect(config.if, `${name}:${job}`).toContain(`!${ignoredCondition}`);
-      return config.if;
-    })].map(ignoredConditionIn);
-
-    for (const condition of conditions) {
-      expect(condition).toBe(ignoredCondition);
-      expect([...condition.matchAll(/github\.event\.action == '([^']+)'/g)].map((match) => match[1]))
-        .toEqual(['labeled', 'unlabeled']);
-      for (const label of overrideLabels) expect(condition).toContain(label);
-    }
+test('the run of a label that overrides nothing waits and repeats only an earlier pass of the commit', () => {
+  const { concurrency, jobs } = gate;
+  expect(concurrency.group).toBe('ai-merge-gate-${{ github.repository }}-${{ github.event.pull_request.number || github.run_id }}');
+  expect(concurrency['cancel-in-progress']).toBe("${{ !endsWith(github.event.action, 'labeled') || endsWith(github.event.label.name, '-override') }}");
+  for (const [job, config] of Object.entries(jobs)) {
+    if (!['router', 'gate'].includes(job)) expect(config.if, job).toStartWith("needs.router.outputs.passed == 'false'");
   }
+
+  const step = jobs.router.steps.find((candidate) => candidate.id === 'verdict');
+  expect(step.env.REPEATS).toBe("${{ endsWith(github.event.action, 'labeled') && !endsWith(github.event.label.name, '-override') }}");
+  const dir = mkdtempSync(join(tmpdir(), 'ai-merge-gate-'));
+  writeFileSync(join(dir, 'gh'), '#!/bin/bash\nprintf %s "$CHECK_RUNS" | jq -r "${@: -1}"\n', { mode: 0o755 });
+  const run = (hour, conclusion, name = 'gate / AI Merge Gate', slug = 'github-actions') =>
+    ({ name, conclusion, completed_at: `2026-01-01T${hour}:00:00Z`, app: { slug } });
+  for (const [repeats, runs, passed] of [
+    ['true', [run('11', 'success'), run('10', 'failure')], 'true'],
+    ['true', [run('10', 'success'), run('11', 'failure')], 'false'],
+    ['true', [run('10', 'cancelled'), run('11', null)], 'false'],
+    ['true', [run('10', 'success', 'gate / Merge Gate'), run('11', 'success', 'gate / AI Merge Gate', 'other-app')], 'false'],
+    ['false', [run('10', 'success')], 'false'],
+  ]) {
+    const output = join(dir, 'output');
+    writeFileSync(output, '');
+    const result = spawnSync('/bin/bash', ['-c', step.run], {
+      encoding: 'utf8',
+      env: {
+        PATH: `${dir}:${process.env.PATH}`, REPEATS: repeats, CHECK_RUNS: JSON.stringify({ check_runs: runs }),
+        GITHUB_REPOSITORY: 'owner/repo', HEAD_SHA: 'abc', GITHUB_OUTPUT: output,
+      },
+    });
+    expect(result.status, result.stderr).toBe(0);
+    expect(readFileSync(output, 'utf8')).toBe(`passed=${passed}\n`);
+  }
+  rmSync(dir, { recursive: true });
 });
 
 test('the public workflow starts the gate for the required pull request events and passes named secrets', () => {
@@ -164,37 +169,22 @@ test('the leak review runs on public repos only', () => {
   expect(gate.jobs.gate.env.REPO_PRIVATE).toBe('$' + '{{ github.event.repository.private }}');
 });
 
-test('the gate fails when a pull request closes without merging', () => {
-  for (const name of ['_ai-merge-gate.yml', '_ai-merge-gate-oidc.yml']) {
-    const reusable = workflow(name);
-    const steps = reusable.jobs.gate.steps;
-    expect(steps[0].if, `${name}:gate:first step`).toBe('github.event.action == \'closed\'');
-    expect(steps[0].run, `${name}:gate:first step`).toContain('exit 1');
-    for (const [index, step] of steps.entries()) {
-      if (index > 0) expect(step.if, `${name}:gate:step ${index}`).toBeUndefined();
-    }
-  }
-});
-
-test('the final check waits for every required job and only accepts draft skips', () => {
+test('the final check always runs and passes only when every required review passed', () => {
   const final = gate.jobs.gate;
   expect(final.needs).toEqual(fixture.required_jobs);
-  expect(final.if).toBe("${{ !cancelled() && (github.event.action != 'closed' || !github.event.pull_request.merged) && !" + ignoredCondition + " }}");
-  expect(final.steps[1].run).toContain('copilot');
-  const script = final.steps[2].run;
-  expect(script).toContain('failure|cancelled)');
-  expect(script).toContain('skipped)');
-  expect(script).toContain('IS_DRAFT');
-  expect(script).toContain('unexpected conclusion');
+  expect(final.if).toBe("always() && needs.router.result != 'skipped'");
+  // A skipped job counts as a passed required check, so it must not carry the required name.
+  expect(final.name).toBe("${{ needs.router.result == 'skipped' && 'No review for this event' || 'AI Merge Gate' }}");
+  expect(final.steps[0].run).toContain('copilot');
+  const script = final.steps[1].run;
 
   for (const scenario of fixture.gate_scenarios) {
     const [gitleaks, leak, security, semantic, size] = scenario.results;
     const result = spawnSync('/bin/bash', ['-c', script], {
       encoding: 'utf8',
       env: {
-        IS_DRAFT: String(scenario.draft),
+        PASSED: String(scenario.passed ?? false),
         REPO_PRIVATE: String(scenario.private ?? false),
-        ROUTER_AVAILABLE: 'true',
         GITLEAKS_RESULT: gitleaks,
         LEAK_RESULT: leak,
         SECURITY_RESULT: security,
