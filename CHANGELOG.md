@@ -5,6 +5,13 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/),
 and this project adheres to [Semantic Versioning](https://semver.org/).
 
+## [4.16.0](https://github.com/JacobPEvans/.github-ai/compare/v4.15.0...v4.16.0) (2026-12-23)
+
+
+### Bug Fixes
+
+* **pr-agent:** let the performance review reach its model and never fail its check ([#497](https://github.com/JacobPEvans/.github-ai/issues/497)) ([4961454](https://github.com/JacobPEvans/.github-ai/commit/49614544beb83ee22f066834d3a4696712961579))
+
 ## [4.15.0](https://github.com/JacobPEvans/.github-ai/compare/v4.14.0...v4.15.0) (2026-12-23)
 
 
