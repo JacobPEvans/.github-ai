@@ -45,7 +45,6 @@ function github(prData, { statuses = [RERUN_ONCE], files = [] } = {}) {
   gh.rest.repos.getCombinedStatusForRef = mock().mockResolvedValue({ data: { statuses } });
   gh.rest.repos.createCommitStatus = mock().mockResolvedValue({});
   gh.rest.repos.createDispatchEvent = mock().mockResolvedValue({});
-  gh.rest.repos.compareCommitsWithBasehead = mock().mockResolvedValue({ data: { behind_by: 0 } });
   gh.rest.actions.createWorkflowDispatch = mock().mockResolvedValue({});
   gh.rest.actions.reRunWorkflowFailedJobs = mock().mockResolvedValue({});
   gh.paginate.mockResolvedValue(files);
@@ -667,14 +666,23 @@ describe('reconcile', () => {
     expect(event.check).toBe('codeql');
   });
 
-  it('updates a branch behind the base when the failed check never runs on the base', async () => {
+  it('leaves the branch alone when a newer run of the failed check passed', async () => {
+    process.env.CI_FIX_WORKFLOW = 'openhands-ci-fix.yml';
+    const name = 'gate / AI Merge Gate';
+    const gh = github(pr());
+    gh.paginate.mockResolvedValueOnce([checkRun({ name, id: 1 }), checkRun({ name, id: 2, conclusion: 'success' })]);
+    const [event] = await run({ github: gh, context: createMockContext(), core });
+    expect(gh.rest.pulls.updateBranch).not.toHaveBeenCalled();
+    expect(event.outcome).toBe('noop');
+  });
+
+  it('never merges the base in for a failed check that does not run there', async () => {
     process.env.CI_FIX_WORKFLOW = 'openhands-ci-fix.yml';
     const gh = github(pr());
     gh.paginate.mockResolvedValueOnce([checkRun({ name: 'pr-only-scan' })]).mockResolvedValueOnce([]);
-    gh.rest.repos.compareCommitsWithBasehead.mockResolvedValue({ data: { behind_by: 4 } });
     const [event] = await run({ github: gh, context: createMockContext(), core });
-    expect(event).toMatchObject({ action: 'ci-fix', outcome: 'base-merged', check: 'pr-only-scan' });
-    expect(gh.rest.actions.createWorkflowDispatch).not.toHaveBeenCalled();
+    expect(gh.rest.pulls.updateBranch).not.toHaveBeenCalled();
+    expect(event).toMatchObject({ outcome: 'ci-fix-dispatched', check: 'pr-only-scan' });
   });
 
   it('picks the failed check that finished last', async () => {
