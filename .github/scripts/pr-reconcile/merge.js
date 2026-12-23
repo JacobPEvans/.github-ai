@@ -187,6 +187,8 @@ async function tryMerge({ github, owner, repo, pr, held, statuses }) {
   // gateAbsent: no AI gate run exists at this head, so the caller may refresh the head to start one.
   if (checks === 'no-gate-success' && !runs.some((check) => GATE_CHECK.test(check.name))) return { ...skip(checks), gateAbsent: true };
   if (checks) return skip(checks);
+  // A new major can need a change in this repository, such as a permission, so a person merges it.
+  if (renovatePr(pr) && renovateMajor(pr)) return skip('renovate-major');
   const gitFlowMain = pr.base.ref === 'main' && pr.base.repo.default_branch === 'develop';
   try {
     await github.rest.pulls.merge({
