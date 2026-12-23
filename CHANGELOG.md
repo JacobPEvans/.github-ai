@@ -5,6 +5,13 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/),
 and this project adheres to [Semantic Versioning](https://semver.org/).
 
+## [4.15.0](https://github.com/JacobPEvans/.github-ai/compare/v4.14.0...v4.15.0) (2026-12-23)
+
+
+### Features
+
+* **pr-agent:** ask in a second job whether a change can run faster ([#495](https://github.com/JacobPEvans/.github-ai/issues/495)) ([4eab146](https://github.com/JacobPEvans/.github-ai/commit/4eab1469c183143f86fa0e9bdc0342da63c9bbc4))
+
 ## [4.14.0](https://github.com/JacobPEvans/.github-ai/compare/v4.13.0...v4.14.0) (2026-12-23)
 
 
