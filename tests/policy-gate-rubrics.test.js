@@ -18,7 +18,7 @@ const rubrics = {
   security: {
     prompt: 'security-review',
     model: 'critical',
-    checks: ['auth', 'injection', 'permission_widening', 'unsafe_trigger', 'secret_handling'],
+    checks: ['auth', 'injection', 'permission_widening', 'unsafe_trigger', 'secret_handling', 'weakened_check'],
   },
   leak: {
     prompt: 'leak-review',

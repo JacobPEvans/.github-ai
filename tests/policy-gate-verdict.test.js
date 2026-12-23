@@ -109,13 +109,6 @@ test('accepts a security verdict with exactly one finding per security check', (
   expect(exitCodeFor('security', verdictWith(SECURITY))).toBe(0);
 });
 
-test('a security verdict may leave out weakened_check and no other check', () => {
-  for (const check of SECURITY) {
-    const exit = exitCodeFor('security', verdictWith(SECURITY.filter((name) => name !== check)));
-    expect(exit, check).toBe(check === 'weakened_check' ? 0 : 1);
-  }
-});
-
 test('accepts a semantic verdict with exactly one finding per semantic check', () => {
   expect(exitCodeFor('semantic', verdictWith(SEMANTIC))).toBe(0);
 });
@@ -251,8 +244,8 @@ test('rejects a policy verdict that repeats one check and omits another', () => 
   expect(exitCodeFor('policy', verdictWith(['dry', 'dry', 'native_first', 'disclosure', 'missing_test']))).toBe(1);
 });
 
-test('rejects a security verdict with fewer than five findings', () => {
-  expect(exitCodeFor('security', verdictWith(['auth', 'injection']))).toBe(1);
+test('rejects a security verdict that omits a check', () => {
+  expect(exitCodeFor('security', verdictWith(SECURITY.slice(0, -1)))).toBe(1);
 });
 
 test('rejects a semantic verdict with one finding', () => {
