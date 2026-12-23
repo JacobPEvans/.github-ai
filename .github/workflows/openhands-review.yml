@@ -43,12 +43,6 @@ on:
         type: string
         required: false
         default: "github-actions[bot]"
-      extensions_ref:
-        description: Commit of OpenHands/extensions whose pr-review script runs.
-        type: string
-        required: false
-        # renovate: datasource=github-tags depName=OpenHands/extensions
-        default: f51ce01c12b7f398f1217b8c3ce6267881ba93af  # v0.46.0
     secrets:
       LLM_ROUTER_BASE_URL:
         description: The router's OpenAI-compatible base URL, ending in /v1.
@@ -98,14 +92,6 @@ jobs:
           path: pr-repo
           persist-credentials: false
 
-      - name: Checkout the OpenHands review script
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-        with:
-          repository: OpenHands/extensions
-          ref: ${{ inputs.extensions_ref }}
-          path: extensions
-          persist-credentials: false
-
       - name: Checkout workflow actions
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
@@ -135,22 +121,6 @@ jobs:
           } > pr-repo/.agents/skills/org-review-guide.md
           test "$(wc -l < pr-repo/.agents/skills/org-review-guide.md)" -gt 10
 
-      # uv fetches Python and the SDK in parallel, which leaves the job's time to the review.
-      - name: Set up uv
-        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
-        with:
-          # The SDK's pinned litellm range supports Python below 3.15 only.
-          python-version: "3.14"
-          enable-cache: true
-          activate-environment: true
-
-      - name: Install the OpenHands SDK
-        run: |
-          set -euo pipefail
-          command -v gh >/dev/null || { echo "::error::The runner has no gh command, which the reviewer uses to post its review"; exit 1; }
-          # lmnr comes from the SDK's own pinned range; a separate pin conflicts with it.
-          uv pip install --quiet "openhands-sdk==1.71.1" "openhands-tools==1.71.1"
-
       - name: Run the OpenHands review
         working-directory: pr-repo
         env:
@@ -178,19 +148,22 @@ jobs:
           TIME_LIMIT_MINUTES: ${{ inputs.time_limit_minutes }}
         run: |
           set -euo pipefail
-          # The agent posts the review through the GitHub API and can end its run without posting one, or read on until
-          # its time is over. A second attempt starts with a fresh context, so the first gets five eighths of the limit.
+          # The runner image brings the SDK, its Python and the review script.
+          export PATH="/opt/openhands/venv/bin:$PATH"
+          # The agent posts the review through the GitHub API. It can end its run without posting one, or read on until
+          # its time is over. The first attempt gets five eighths of the limit; each new one starts with a fresh context.
           deadline=$((SECONDS + $(awk -v m="$TIME_LIMIT_MINUTES" 'BEGIN { printf "%d", m * 60 }')))
-          for eighths in 5 8; do
+          for eighths in 5 8 8 8; do
+            [ $((deadline - SECONDS)) -ge 60 ] || break
             rc=0
             timeout --kill-after=30s "$(((deadline - SECONDS) * eighths / 8))s" \
-              python ../extensions/plugins/pr-review/scripts/agent_script.py || rc=$?
+              python /opt/openhands/extensions/plugins/pr-review/scripts/agent_script.py || rc=$?
             case "$rc" in 0 | 124 | 137) ;; *) exit "$rc" ;; esac
             state=$(bash ../.ai-workflows/.github/scripts/openhands/review-state.sh)
             [ "$state" = NONE ] || exit 0
-            echo "::warning::OpenHands ended an attempt without posting a review on $HEAD_SHA (exit $rc)"
+            echo "::warning::OpenHands ended an attempt without posting a review on $HEAD_SHA (exit $rc; 124 means its time was over)"
           done
-          echo "::error::OpenHands posted no review on $HEAD_SHA within its ${TIME_LIMIT_MINUTES}-minute limit"
+          echo "::error::OpenHands posted no review on $HEAD_SHA; the warnings above say how each attempt ended"
           exit 1
 
   verdict:

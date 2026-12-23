@@ -82,7 +82,6 @@ describe('run-ai-agent prepare validation', () => {
 
     expect(action).toContain("if: steps.prepare.outputs.effective-agent == 'openhands'\n      uses: ./.ai-workflows/.github/actions/run-ai-agent/openhands");
     expect(action).toContain("if: steps.prepare.outputs.effective-agent == 'codex'");
-    expect(openhands).toMatch(/uses: actions\/setup-python@[0-9a-f]{40} # v\d/);
     for (const block of openhands.split(/\n\s+run: \|\n/).slice(1)) {
       expect(block.split(/\n    - name:/)[0]).not.toContain('${{');
     }

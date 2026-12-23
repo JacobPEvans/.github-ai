@@ -72,10 +72,6 @@ inputs:
       then the local medium role.
     required: false
     default: ""
-  openhands_version:
-    description: Release tag of OpenHands/software-agent-sdk that the openhands agent installs and runs.
-    required: false
-    default: v1.60.2
   openhands_keep_edits_at_time_limit:
     description: "'true' keeps the edits OpenHands made when its time limit stops it, and the step succeeds."
     required: false
@@ -218,7 +214,6 @@ runs:
         model: ${{ steps.prepare.outputs.openhands-model }}
         base_url: ${{ inputs.base_url }}
         api_key: ${{ inputs.api_key }}
-        version: ${{ inputs.openhands_version }}
         working_directory: ${{ inputs.working_directory }}
         time_limit_minutes: ${{ inputs.openhands_time_limit_minutes }}
         keep_edits_at_time_limit: ${{ inputs.openhands_keep_edits_at_time_limit }}

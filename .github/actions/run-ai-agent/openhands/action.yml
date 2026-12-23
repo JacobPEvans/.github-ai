@@ -17,9 +17,6 @@ inputs:
   api_key:
     description: Router key sent as the bearer token.
     required: true
-  version:
-    description: Release tag of OpenHands/software-agent-sdk to install and run.
-    required: true
   working_directory:
     description: Directory the agent works in. Empty means the workspace.
     required: false
@@ -40,24 +37,6 @@ inputs:
 runs:
   using: composite
   steps:
-    - name: Set up Python
-      uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7
-      with:
-        python-version: "3.13"
-
-    - name: Install the OpenHands SDK and its task runner
-      shell: bash
-      env:
-        VERSION: ${{ inputs.version }}
-      run: |
-        set -euo pipefail
-        repo="https://github.com/OpenHands/software-agent-sdk"
-        python -m pip install --disable-pip-version-check --quiet \
-          "openhands-sdk @ git+$repo.git@$VERSION#subdirectory=openhands-sdk" \
-          "openhands-tools @ git+$repo.git@$VERSION#subdirectory=openhands-tools"
-        curl -fsSL --retry 2 -o "$RUNNER_TEMP/openhands_agent_script.py" \
-          "https://raw.githubusercontent.com/OpenHands/software-agent-sdk/$VERSION/examples/03_github_workflows/01_basic_action/agent_script.py"
-
     - name: Run OpenHands
       shell: bash
       working-directory: ${{ inputs.working_directory || github.workspace }}
@@ -72,10 +51,12 @@ runs:
       run: |
         set -euo pipefail
         printf '%s' "$PROMPT" > "$RUNNER_TEMP/openhands_prompt.md"
+        # The runner image brings the SDK, its Python and the task runner.
+        export PATH="/opt/openhands/venv/bin:$PATH"
         # The SDK names an OpenAI-compatible endpoint's model with this prefix.
         rc=0
         LLM_MODEL="openai/$MODEL" timeout --kill-after=30s "${TIME_LIMIT_MINUTES}m" \
-          python "$RUNNER_TEMP/openhands_agent_script.py" "$RUNNER_TEMP/openhands_prompt.md" || rc=$?
+          python /opt/openhands/run_task.py "$RUNNER_TEMP/openhands_prompt.md" || rc=$?
         if [ "$rc" -eq 124 ] || [ "$rc" -eq 137 ]; then
           if [ "${KEEP_EDITS:-}" = "true" ]; then
             echo "::warning::OpenHands stopped at its ${TIME_LIMIT_MINUTES}-minute limit before it finished; its edits so far are kept"
