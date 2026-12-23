@@ -5,6 +5,13 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/),
 and this project adheres to [Semantic Versioning](https://semver.org/).
 
+## [4.13.0](https://github.com/JacobPEvans/.github-ai/compare/v4.12.0...v4.13.0) (2026-12-23)
+
+
+### Features
+
+* **policy-gate:** review weakened checks with the pull request text ([#490](https://github.com/JacobPEvans/.github-ai/issues/490)) ([e7422a7](https://github.com/JacobPEvans/.github-ai/commit/e7422a7599d51e7ce24d3550b749ab39e69ce934))
+
 ## [4.12.0](https://github.com/JacobPEvans/.github-ai/compare/v4.11.0...v4.12.0) (2026-12-23)
 
 
