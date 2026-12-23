@@ -24,7 +24,6 @@ const prompts = {
   'post-merge-tests': 'ad6f784cb564feb385e8adf2bdae7f0b046a527897ec4f205ea58d645fb11aab',
   'pr-review-responder': '374a7361e136fb2ff31546cfce8cb829f346042460d10c00bcd7f9d657aa7f4c',
   'release-notes': 'd6cc1b32304e8dfdc191931177d2ea043f65c69f96bda27119d4ef5658b919ab',
-  'issue-backlog-sweep': '2f9591df7033a51c7c6c865b72f3cb1293a8778fd417fbcd4a7a75257be4fd3e',
   'issue-hygiene': 'f6a82b2f6a257f3d51f0890bd51c5f8b18aec0c6f12f63a7972534c5acbcacc1',
   'issue-linker': 'ee5be87ff8aad45640a70c4ed2df90d438a3fe98eeccf6b45ee79ee85259cfb9',
   'issue-sweeper': 'acaac1c7a73bb628db85c9f4dfc7322b50cc9625a0d4a16eebb76fdee663e574',
