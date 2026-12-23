@@ -253,14 +253,15 @@ jobs:
     if: >-
       inputs.performance && !inputs.verdict &&
       github.event.pull_request.head.repo.full_name == github.repository
-    # Advice only: a failure or a timeout leaves the caller's run green.
+    # Advice only: each step may fail or time out, and the check still ends green with a warning.
     continue-on-error: true
     permissions:
       contents: read
       pull-requests: write
-    timeout-minutes: 5
+    timeout-minutes: 7
     steps:
       - name: Checkout ai-workflows scripts and rubric
+        continue-on-error: true
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           repository: JacobPEvans/.github-ai
@@ -273,11 +274,12 @@ jobs:
           path: .ai-workflows
           persist-credentials: false
 
-      # Always the local role, on public repositories too.
+      # Always the local role, on public repositories too, so it needs the key that may call it.
       - name: Ask for a faster way
+        continue-on-error: true
         env:
           BASE_URL: ${{ secrets.LLM_ROUTER_BASE_URL }}
-          API_KEY: ${{ !github.event.repository.private && secrets.LLM_ROUTER_OSS_API_KEY || secrets.LLM_ROUTER_API_KEY }}
+          API_KEY: ${{ secrets.LLM_ROUTER_API_KEY }}
           JOB_TOKEN: ${{ github.token }}
           MODEL: ${{ inputs.model }}
           MAX_TOKENS: ${{ inputs.max_tokens }}
@@ -287,9 +289,11 @@ jobs:
           RESULT_FILE: ${{ github.workspace }}/performance-review.md
           PR_URL: ${{ github.event.pull_request.html_url }}
           RUN_REVIEW: 'true'
+        timeout-minutes: 5
         run: bash .ai-workflows/.github/scripts/pr-agent/run.sh
 
       - name: Post the finding
+        continue-on-error: true
         uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9
         env:
           BODY_FILE: performance-review.md
