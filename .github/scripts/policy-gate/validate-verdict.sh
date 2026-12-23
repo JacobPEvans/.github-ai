@@ -94,9 +94,7 @@ if ! jq -e --arg names "$names" --arg rubric "$RUBRIC" --argjson exact "$exact" 
     (.line | type == "number") and
     (.detail | type == "string")) and
   (if $exact == 1
-   then ((.findings | map(.check) | sort) as $got |
-     # The prompt catalog releases on its own, so a security reply from a prompt without weakened_check is valid too.
-     $got == ($allowed | sort) or ($rubric == "security" and $got == ($allowed - ["weakened_check"] | sort)))
+   then (.findings | map(.check) | sort) == ($allowed | sort)
    else true
    end) and
   (if $rubric == "leak"
