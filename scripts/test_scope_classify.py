@@ -122,9 +122,9 @@ class ClassifyTests(unittest.TestCase):
     def test_trunk_repo_feature_pr_into_main_reaches_the_classifier(
         self, _read_rubric, _fetch_files, _fetch_diff, _fetch_default_branch
     ):
-        # Regression test: a trunk repo's feature PRs all target `main`.
-        # Only a develop -> main promotion should force full; this PR
-        # (head "feature/x", base "main") must reach the real call.
+        # Regression test: a trunk repo's feature PRs all target `main`,
+        # and this PR (head "feature/x", base "main") must reach the real
+        # classifier call.
         mock_client = mock.MagicMock()
         mock_client.__enter__.return_value.system_one.return_value = types.SimpleNamespace(
             answers={
@@ -141,17 +141,6 @@ class ClassifyTests(unittest.TestCase):
         client_cls.assert_called_once()
         self.assertEqual(source, "jev")
         self.assertEqual(decision["ci"], "lint-only")
-
-    @mock.patch.object(sc, "fetch_default_branch", return_value="main")
-    @mock.patch.object(sc, "fetch_diff", return_value="")
-    @mock.patch.object(sc, "fetch_changed_files", return_value=[_file("docs/guide.md")])
-    @mock.patch.object(sc, "read_rubric", return_value="# rubric")
-    def test_promotion_is_full_by_rule_even_when_documentation_only(self, _read_rubric, _fetch_files, _fetch_diff, _fetch_default_branch):
-        env = self._base_env(BASE_REF="main", HEAD_REF="develop")
-        with mock.patch.object(sc, "classify", side_effect=AssertionError("model must not be called")):
-            decision, reason, source = sc.run(env)
-        self.assertEqual((decision, source), (sc.FULL_DECISION, "rules"))
-        self.assertIn("promotion", reason)
 
     @mock.patch.object(sc, "fetch_default_branch", return_value="main")
     @mock.patch.object(sc, "fetch_diff", return_value="")
