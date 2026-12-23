@@ -5,6 +5,14 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/),
 and this project adheres to [Semantic Versioning](https://semver.org/).
 
+## [4.9.0](https://github.com/JacobPEvans/.github-ai/compare/v4.8.0...v4.9.0) (2026-12-23)
+
+
+### Bug Fixes
+
+* **pr-reconcile:** leave a major Renovate update to a person ([#477](https://github.com/JacobPEvans/.github-ai/issues/477)) ([1f225eb](https://github.com/JacobPEvans/.github-ai/commit/1f225ebfe4163d2ee5510ab6e306da1ae8ced7f3))
+* **pr-reconcile:** merge the base in only for a check the base passes ([#476](https://github.com/JacobPEvans/.github-ai/issues/476)) ([d3405d8](https://github.com/JacobPEvans/.github-ai/commit/d3405d808e730c9b4fd95677b1e40e3f3b95ca76))
+
 ## [4.8.0](https://github.com/JacobPEvans/.github-ai/compare/v4.7.0...v4.8.0) (2026-12-22)
 
 
