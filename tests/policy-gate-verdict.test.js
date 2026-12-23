@@ -95,7 +95,7 @@ const makeFinding = (check, result = 'pass', overrides = {}) => ({
 });
 
 const POLICY = ['dry', 'native_first', 'disclosure', 'missing_test', 'token_budget'];
-const SECURITY = ['auth', 'injection', 'permission_widening', 'unsafe_trigger', 'secret_handling'];
+const SECURITY = ['auth', 'injection', 'permission_widening', 'unsafe_trigger', 'secret_handling', 'weakened_check'];
 const SEMANTIC = ['claim_mismatch', 'omitted_behavior'];
 const CODE = ['correctness', 'regression', 'missing_test', 'native_first'];
 const verdictWith = (checks) => JSON.stringify({ summary: 'ok', findings: checks.map((c) => makeFinding(c)) });
@@ -107,6 +107,13 @@ test('accepts a well-formed policy verdict', () => {
 
 test('accepts a security verdict with exactly one finding per security check', () => {
   expect(exitCodeFor('security', verdictWith(SECURITY))).toBe(0);
+});
+
+test('a security verdict may leave out weakened_check and no other check', () => {
+  for (const check of SECURITY) {
+    const exit = exitCodeFor('security', verdictWith(SECURITY.filter((name) => name !== check)));
+    expect(exit, check).toBe(check === 'weakened_check' ? 0 : 1);
+  }
 });
 
 test('accepts a semantic verdict with exactly one finding per semantic check', () => {

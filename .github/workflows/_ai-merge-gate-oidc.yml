@@ -150,6 +150,7 @@ jobs:
     with:
       rubric: security
       model: critical
+      max_tokens: 12000
       blocking: true
       runner_label: ${{ (!github.event.pull_request || github.event.pull_request.head.repo.full_name == github.repository) && inputs.runner_label || 'ubuntu-26.04' }}
     secrets:

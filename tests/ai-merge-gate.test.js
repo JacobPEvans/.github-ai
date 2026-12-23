@@ -141,10 +141,10 @@ test('the code review is advisory and the final check does not wait for it', () 
   expect(gate.jobs.gate.needs).not.toContain('code');
 });
 
-test('the leak reviews raise only their completion ceiling to 4000 tokens', () => {
+test('the leak and security reviews set their own completion ceiling', () => {
   expect(gate.jobs.leak.with.max_tokens).toBe(4000);
   expect(gate.jobs.leak.with).toMatchObject({ model: 'standard', max_diff_kb: 150 });
-  expect(gate.jobs.security.with.max_tokens).toBeUndefined();
+  expect(gate.jobs.security.with.max_tokens).toBe(12000);
   expect(gate.jobs.semantic.with.max_tokens).toBeUndefined();
   expect(workflow('dogfood-leak-review.yml').jobs['leak-review'].with).toMatchObject({
     model: 'standard', max_tokens: 4000, max_diff_kb: 150,

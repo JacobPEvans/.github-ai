@@ -19,7 +19,7 @@ test('allowlisted prompt paths pass, including nested ** matches', () => {
   });
 });
 
-test('rules, .github, and security paths require human review', () => {
+test('rules, .github, and security paths require a second reader', () => {
   for (const filename of [
     'rules/policy.md',
     '.github/workflows/check.yml',
@@ -32,17 +32,17 @@ test('rules, .github, and security paths require human review', () => {
       allowedPaths: '**',
     });
     expect(result.eligible).toBe(false);
-    expect(result.reasons).toContain('protected paths require human review');
+    expect(result.reasons).toContain('protected paths need a second reader');
   }
 });
 
-test('missing dataset labels require human review', () => {
+test('missing dataset labels require a second reader', () => {
   const result = assessProposal({ ...BASE, labels: ['learning-proposal'] });
   expect(result.eligible).toBe(false);
   expect(result.reasons.join(' ')).toContain('exactly one dataset:<name>');
 });
 
-test('duplicate dataset labels require human review', () => {
+test('duplicate dataset labels require a second reader', () => {
   const result = assessProposal({
     ...BASE,
     labels: ['learning-proposal', 'dataset:quality', 'dataset:quality'],
@@ -51,7 +51,7 @@ test('duplicate dataset labels require human review', () => {
   expect(result.reasons.join(' ')).toContain('exactly one dataset:<name>');
 });
 
-test('added and deleted files require human review', () => {
+test('added and deleted files require a second reader', () => {
   for (const status of ['added', 'removed']) {
     const result = assessProposal({
       ...BASE,
@@ -62,7 +62,7 @@ test('added and deleted files require human review', () => {
   }
 });
 
-test('a changed head sha requires human review', () => {
+test('a changed head sha requires a second reader', () => {
   const result = assessProposal({
     ...BASE,
     currentHeadSha: 'b'.repeat(40),

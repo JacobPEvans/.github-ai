@@ -15,7 +15,7 @@ set -euo pipefail
 
 case "$RUBRIC" in
   policy) names='dry native_first disclosure missing_test token_budget'; exact=1 ;;
-  security) names='auth injection permission_widening unsafe_trigger secret_handling'; exact=1 ;;
+  security) names='auth injection permission_widening unsafe_trigger secret_handling weakened_check'; exact=1 ;;
   code) names='correctness regression missing_test native_first'; exact=1 ;;
   leak) names='credential private_host_or_ip internal_topology incident_detail'; exact=0 ;;
   semantic) names='claim_mismatch omitted_behavior'; exact=1 ;;
@@ -94,7 +94,9 @@ if ! jq -e --arg names "$names" --arg rubric "$RUBRIC" --argjson exact "$exact" 
     (.line | type == "number") and
     (.detail | type == "string")) and
   (if $exact == 1
-   then ((.findings | map(.check) | sort) == ($allowed | sort))
+   then ((.findings | map(.check) | sort) as $got |
+     # The prompt catalog releases on its own, so a security reply from a prompt without weakened_check is valid too.
+     $got == ($allowed | sort) or ($rubric == "security" and $got == ($allowed - ["weakened_check"] | sort)))
    else true
    end) and
   (if $rubric == "leak"

@@ -123,7 +123,7 @@ test('semantic: a superseding pull request gets the superseded diff after its ow
   expect(step.if).toBe("inputs.rubric == 'semantic'");
   const steps = action.runs.steps.map(({ name }) => name);
   const text = action.runs.steps.find(({ name }) => name === 'Add the pull request title and body after the diff');
-  expect(text.if).toBe("inputs.rubric == 'semantic'");
+  expect(text.if).toBe("inputs.rubric == 'semantic' || inputs.rubric == 'security'");
   expect(steps.indexOf(text.name)).toBeGreaterThan(steps.indexOf(step.name));
   expect(steps.indexOf(text.name)).toBeLessThan(steps.indexOf('Request the rubric verdict'));
 

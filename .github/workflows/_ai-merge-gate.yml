@@ -144,6 +144,7 @@ jobs:
     with:
       rubric: security
       model: critical
+      max_tokens: 12000
       blocking: true
       runner_label: ${{ inputs.runner_label }}
     secrets:
