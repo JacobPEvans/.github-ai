@@ -53,6 +53,7 @@ describe('run-ai-agent prepare validation', () => {
 
     expect(result.status).toBe(0);
     expect(result.output).toContain('effective-agent=openhands');
+    expect(result.stdout).toContain('::add-mask::router.example.invalid\n');
   });
 
   it('gives every agent the local medium role when no model is set, and rejects an unknown agent', () => {
@@ -166,7 +167,7 @@ describe('agent job token scope', () => {
       }
     }
 
-    expect(jobs.length).toBeGreaterThanOrEqual(14);
+    expect(jobs.length).toBeGreaterThanOrEqual(13);
     for (const { where, permissions } of jobs) {
       // A job-level block is required, so a workflow-level or default grant never reaches the agent.
       expect([where, typeof permissions]).toEqual([where, 'object']);

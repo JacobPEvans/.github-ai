@@ -12,20 +12,19 @@ const callers = [
   ['dogfood-issue-sweeper', 'sweep', 'issue-sweeper'],
 ];
 
-const UNDECLARED_AT_PINNED_TAG = { 'suite-ci': ['OPENBAO_ADDR'] };
-
 for (const [name, jobName, reusableName] of callers) {
   test(`${name} forwards the reusable workflow contract`, () => {
     const caller = workflow(name);
     const job = caller.jobs[jobName];
     const reusable = workflow(reusableName);
     const call = reusable.on.workflow_call;
-    expect(job.uses).toBe(`JacobPEvans/.github-ai/.github/workflows/${reusableName}.yml@v2`);
+    const [path, tag] = job.uses.split('@');
+    expect(path).toBe(`JacobPEvans/.github-ai/.github/workflows/${reusableName}.yml`);
+    expect(tag).toMatch(/^v\d+$/);
     expect(job.permissions ?? caller.permissions).toEqual(ceilingOf(reusableName, reusable));
     expect(job.with?.runner_label).toBeUndefined();
     if (call.secrets) {
-      // The tag a caller pins rejects a secret it does not declare.
-      const declared = Object.keys(call.secrets).filter((secret) => !(UNDECLARED_AT_PINNED_TAG[reusableName] ?? []).includes(secret));
+      const declared = Object.keys(call.secrets);
       expect(Object.keys(job.secrets).sort()).toEqual(declared.sort());
       for (const secret of declared) {
         expect(job.secrets[secret]).toBe('$' + '{{ secrets.' + secret + ' }}');

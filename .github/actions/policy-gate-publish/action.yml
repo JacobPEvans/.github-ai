@@ -74,6 +74,16 @@ runs:
         fi
         echo "state=$state" >> "$GITHUB_OUTPUT"
 
+    - name: Complete the description
+      if: inputs.rubric == 'semantic' && steps.state.outputs.state == 'ok'
+      env:
+        GH_TOKEN: ${{ github.token }}
+        PR_API_URL: ${{ github.event.pull_request.url }}
+        LINES_FILE: ${{ inputs.handoff-dir }}/lines.md
+        RESPONSE_FILE: ${{ inputs.handoff-dir }}/verdict.json
+      shell: bash
+      run: bash "$GITHUB_WORKSPACE/.ai-workflows/.github/scripts/policy-gate/complete-description.sh"
+
     - name: Report gateway unavailability
       id: gateway
       if: steps.state.outputs.state == 'router-request-failed' || steps.state.outputs.state == 'invalid-response' || steps.state.outputs.state == 'truncated-response'

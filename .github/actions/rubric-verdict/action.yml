@@ -43,6 +43,10 @@ inputs:
     description: Pull request body; read only by the semantic rubric.
     required: false
     default: ""
+  items:
+    description: Numbered items to prove from the diff, added after the pull request text; read only by the semantic rubric.
+    required: false
+    default: ""
 outputs:
   outcome:
     description: success when the router answered, failure otherwise.
@@ -100,8 +104,12 @@ runs:
       env:
         PR_TITLE: ${{ inputs.pr-title }}
         PR_BODY: ${{ inputs.pr-body }}
+        ITEMS: ${{ inputs.items }}
       run: |
-        printf '\n----- end of the diffs; the pull request text follows -----\nPULL REQUEST TITLE: %s\n\nPULL REQUEST BODY (first 8 KiB):\n%s\n' "$PR_TITLE" "${PR_BODY:0:8192}" >> diff.txt
+        {
+          printf '\n----- end of the diffs; the pull request text follows -----\nPULL REQUEST TITLE: %s\n\nPULL REQUEST BODY (first 8 KiB):\n%s\n' "$PR_TITLE" "${PR_BODY:0:8192}"
+          [ -z "$ITEMS" ] || printf '\n----- end of the pull request text; the items follow -----\n%s\n' "$ITEMS"
+        } >> diff.txt
 
     - name: Request the rubric verdict
       id: request

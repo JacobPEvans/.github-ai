@@ -242,14 +242,7 @@ async function mergeBaseFirst(github, owner, repo, pr, check) {
   const base = await github.paginate(github.rest.checks.listForRef, {
     owner, repo, ref: pr.base.ref, check_name: check.name, per_page: 100,
   });
-  // A check that never runs on the base (it runs on pull requests only) cannot be compared there. A branch that is
-  // behind the base is then brought up to date first, because the base may hold the fix.
-  if (!base.length) {
-    const { data } = await github.rest.repos.compareCommitsWithBasehead({
-      owner, repo, basehead: `${pr.base.ref}...${pr.head.sha}`,
-    });
-    if (!(data.behind_by > 0)) return false;
-  } else if (!base.some((run) => run.status === 'completed' && run.conclusion === 'success')) return false;
+  if (!base.some((run) => run.status === 'completed' && run.conclusion === 'success')) return false;
   try {
     await github.rest.pulls.updateBranch({ owner, repo, pull_number: pr.number, expected_head_sha: pr.head.sha });
     return true;
@@ -261,15 +254,14 @@ async function mergeBaseFirst(github, owner, repo, pr, check) {
 }
 
 // Re-runs the failed jobs of every workflow run behind the checks to re-run, while the head has fewer than RERUN_MAX
-// recorded re-runs. A check with a newer run of the same name was replaced and is left alone.
+// recorded re-runs.
 // The combined status holds only the latest status per context, so the count lives in its description: 'rerun N: ...'.
-async function rerunFirst(github, owner, repo, pr, runs, broken, statuses, down) {
+async function rerunFirst(github, owner, repo, pr, broken, statuses, down) {
   const last = statuses.find((status) => status.context === RERUN_CONTEXT);
   const done = Number(/^rerun (\d+):/.exec(last?.description || '')?.[1] || 0);
   if (done >= RERUN_MAX) return null;
   const again = broken.filter((check) => ciFixRunId(check)
-    && (RERUN_CHECKS.test(check.name) || down.has(check) || (done === 0 && check.conclusion === 'failure'))
-    && !runs.some((other) => other.name === check.name && other.id > check.id));
+    && (RERUN_CHECKS.test(check.name) || down.has(check) || (done === 0 && check.conclusion === 'failure')));
   if (!again.length) return null;
   for (const id of new Set(again.map(ciFixRunId))) {
     await github.rest.actions.reRunWorkflowFailedJobs({ owner, repo, run_id: Number(id) });
@@ -296,11 +288,13 @@ async function startCiFix(github, owner, repo, pr, settings, statuses = []) {
   const byName = (a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0);
   const broken = runs
     .filter((check) => ['failure', 'cancelled', 'timed_out'].includes(check.conclusion)
-      && check.app && check.app.slug === 'github-actions')
+      && check.app && check.app.slug === 'github-actions'
+      // A check with a newer run of the same name was replaced: its old result says nothing about this head.
+      && !runs.some((other) => other.name === check.name && other.id > check.id))
     .sort(byName);
   const down = new Set();
   for (const check of broken) if (await stoppedBeforeVerdict(github, owner, repo, check)) down.add(check);
-  const rerun = await rerunFirst(github, owner, repo, pr, runs, broken, statuses, down);
+  const rerun = await rerunFirst(github, owner, repo, pr, broken, statuses, down);
   if (rerun) return rerun;
   const failures = broken.filter((check) => check.conclusion === 'failure' && !down.has(check));
   for (const check of failures) {

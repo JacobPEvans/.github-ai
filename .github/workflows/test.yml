@@ -2,12 +2,6 @@ name: Tests
 on:
   pull_request:
     types: [opened, edited, reopened, synchronize]
-    paths:
-      - '.github/actions/**'
-      - '.github/scripts/**'
-      - '.github/workflows/**'
-      - 'tests/**'
-      - 'package.json'
   push:
     branches: [main]
     paths:

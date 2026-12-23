@@ -5,6 +5,61 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/),
 and this project adheres to [Semantic Versioning](https://semver.org/).
 
+## [4.11.0](https://github.com/JacobPEvans/.github-ai/compare/v4.10.0...v4.11.0) (2026-12-23)
+
+
+### CI
+
+* **tests:** run the unit tests on every pull request ([#484](https://github.com/JacobPEvans/.github-ai/issues/484)) ([d7dc34f](https://github.com/JacobPEvans/.github-ai/commit/d7dc34f322b64ea7ba634ee98887af129670c0d3))
+
+## [4.10.0](https://github.com/JacobPEvans/.github-ai/compare/v4.9.0...v4.10.0) (2026-12-23)
+
+
+### Features
+
+* **runner-image:** add bun ([#480](https://github.com/JacobPEvans/.github-ai/issues/480)) ([754bed9](https://github.com/JacobPEvans/.github-ai/commit/754bed9008ce500dc26abe744ae4a3c25b5ae0d5))
+
+## [4.9.0](https://github.com/JacobPEvans/.github-ai/compare/v4.8.0...v4.9.0) (2026-12-23)
+
+
+### Bug Fixes
+
+* **pr-reconcile:** leave a major Renovate update to a person ([#477](https://github.com/JacobPEvans/.github-ai/issues/477)) ([1f225eb](https://github.com/JacobPEvans/.github-ai/commit/1f225ebfe4163d2ee5510ab6e306da1ae8ced7f3))
+* **pr-reconcile:** merge the base in only for a check the base passes ([#476](https://github.com/JacobPEvans/.github-ai/issues/476)) ([d3405d8](https://github.com/JacobPEvans/.github-ai/commit/d3405d808e730c9b4fd95677b1e40e3f3b95ca76))
+
+## [4.8.0](https://github.com/JacobPEvans/.github-ai/compare/v4.7.0...v4.8.0) (2026-12-22)
+
+
+### Features
+
+* **runner-image:** add Python 3.14 and the pinned actions ([#474](https://github.com/JacobPEvans/.github-ai/issues/474)) ([9500f6f](https://github.com/JacobPEvans/.github-ai/commit/9500f6f453e41a9af976812dc0a62a1f283ee3eb))
+
+
+### Bug Fixes
+
+* mask the secret store address in job logs ([#472](https://github.com/JacobPEvans/.github-ai/issues/472)) ([7bf411d](https://github.com/JacobPEvans/.github-ai/commit/7bf411d0dc80e1c464ba445fa2e0988d430d9dc7))
+* **run-ai-agent:** mask the router host in job logs ([cadbde0](https://github.com/JacobPEvans/.github-ai/commit/cadbde08cc22f28d26a608649b76a7db805832b7))
+* **run-ai-agent:** register derived values as masks ([#475](https://github.com/JacobPEvans/.github-ai/issues/475)) ([cadbde0](https://github.com/JacobPEvans/.github-ai/commit/cadbde08cc22f28d26a608649b76a7db805832b7))
+
+## [4.7.0](https://github.com/JacobPEvans/.github-ai/compare/v4.6.0...v4.7.0) (2026-12-22)
+
+
+### Features
+
+* **openhands:** request the repository-scoped write role ([#454](https://github.com/JacobPEvans/.github-ai/issues/454)) ([d4d958a](https://github.com/JacobPEvans/.github-ai/commit/d4d958a72d59516928a2b1408913db7e3ac87e42))
+* **policy-gate:** prove each semantic gap and complete the description ([#470](https://github.com/JacobPEvans/.github-ai/issues/470)) ([2222f40](https://github.com/JacobPEvans/.github-ai/commit/2222f40bb03a194d7af081be45d4819bf97bdf41))
+* **runner:** build one runner image with the tools of the review jobs ([#467](https://github.com/JacobPEvans/.github-ai/issues/467)) ([5f97f13](https://github.com/JacobPEvans/.github-ai/commit/5f97f1359ab1ff92a93f5089de999636b3a93c2b))
+
+
+### Bug Fixes
+
+* **runner-image:** add envsubst and node ([#471](https://github.com/JacobPEvans/.github-ai/issues/471)) ([dea378b](https://github.com/JacobPEvans/.github-ai/commit/dea378b4a8965bf08e81791777cc1bb161e57ba0))
+
+
+### CI
+
+* **learning-gate:** start the gate by hand ([#468](https://github.com/JacobPEvans/.github-ai/issues/468)) ([5a297fc](https://github.com/JacobPEvans/.github-ai/commit/5a297fc6cdfc5063d3ef6134dc7d75e682a0c050))
+
 ## [4.6.0](https://github.com/JacobPEvans/.github-ai/compare/v4.5.0...v4.6.0) (2026-12-22)
 
 

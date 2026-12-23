@@ -361,7 +361,6 @@ describe('gateway wiring in the workflows', () => {
     for (const file of [
       'cc-ci-fix.yml',
       'cc-code-simplifier.yml',
-      'issue-backlog-sweep.yml',
       'cc-release-notes.yml',
       'docs-drift.yml',
       'pr-agent.yml',
@@ -411,7 +410,7 @@ describe('gateway wiring in the workflows', () => {
   });
 
   it('no run-ai-agent caller in the touched set passes an App ID or key', () => {
-    for (const file of ['issue-backlog-sweep.yml', 'cc-release-notes.yml']) {
+    for (const file of ['cc-release-notes.yml']) {
       const workflow = load(file);
       const agent = Object.values(workflow.jobs)
         .flatMap((job) => job.steps ?? [])

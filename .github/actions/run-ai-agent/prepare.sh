@@ -42,6 +42,9 @@ validate() {
   # base URL, so it gets the parent of the /v1 base; Codex takes the full
   # Responses endpoint.
   local base="${BASE_URL%/}"
+  # Actions masks only the exact secret, not the addresses derived from it below.
+  local host="${base#*://}"
+  echo "::add-mask::${host%%/*}"
   {
     echo "claude-base-url=${base%/v1}"
     echo "responses-endpoint=$base/responses"

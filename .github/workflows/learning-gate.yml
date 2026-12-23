@@ -1,8 +1,6 @@
-name: Nightly learning gate
+name: Learning gate
 
 on:
-  schedule:
-    - cron: "0 3 * * *"
   workflow_dispatch:
     inputs:
       mode:
