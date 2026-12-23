@@ -5,6 +5,14 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/),
 and this project adheres to [Semantic Versioning](https://semver.org/).
 
+## [4.14.0](https://github.com/JacobPEvans/.github-ai/compare/v4.13.0...v4.14.0) (2026-12-23)
+
+
+### Bug Fixes
+
+* **policy-gate:** require every security check in a verdict ([#492](https://github.com/JacobPEvans/.github-ai/issues/492)) ([53f2e0e](https://github.com/JacobPEvans/.github-ai/commit/53f2e0ebbf7ed774407e2e068b7e179b292b33bf))
+* **size-gate:** leave deleted files out of the count ([#494](https://github.com/JacobPEvans/.github-ai/issues/494)) ([df66c4b](https://github.com/JacobPEvans/.github-ai/commit/df66c4b90fea41e702022bb428142cda97854a30))
+
 ## [4.13.0](https://github.com/JacobPEvans/.github-ai/compare/v4.12.0...v4.13.0) (2026-12-23)
 
 
