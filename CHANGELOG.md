@@ -5,6 +5,20 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/),
 and this project adheres to [Semantic Versioning](https://semver.org/).
 
+## [4.8.0](https://github.com/JacobPEvans/.github-ai/compare/v4.7.0...v4.8.0) (2026-12-22)
+
+
+### Features
+
+* **runner-image:** add Python 3.14 and the pinned actions ([#474](https://github.com/JacobPEvans/.github-ai/issues/474)) ([9500f6f](https://github.com/JacobPEvans/.github-ai/commit/9500f6f453e41a9af976812dc0a62a1f283ee3eb))
+
+
+### Bug Fixes
+
+* mask the secret store address in job logs ([#472](https://github.com/JacobPEvans/.github-ai/issues/472)) ([7bf411d](https://github.com/JacobPEvans/.github-ai/commit/7bf411d0dc80e1c464ba445fa2e0988d430d9dc7))
+* **run-ai-agent:** mask the router host in job logs ([cadbde0](https://github.com/JacobPEvans/.github-ai/commit/cadbde08cc22f28d26a608649b76a7db805832b7))
+* **run-ai-agent:** register derived values as masks ([#475](https://github.com/JacobPEvans/.github-ai/issues/475)) ([cadbde0](https://github.com/JacobPEvans/.github-ai/commit/cadbde08cc22f28d26a608649b76a7db805832b7))
+
 ## [4.7.0](https://github.com/JacobPEvans/.github-ai/compare/v4.6.0...v4.7.0) (2026-12-22)
 
 
