@@ -16,6 +16,14 @@ wiring and none of the prompting machinery.
 Leave `describe` off wherever something else owns the body — release-please's
 release pull requests, or a provenance footer.
 
+## Performance review
+
+A second job, `Performance review`, asks one question: can the change make a build, a test run, a deployment or a
+service noticeably faster (a minute per run, or a fifth of its time)? Its rubric is `pr-agent/performance.toml`, its
+settings are `pr-agent/performance.env`. It always uses the local role in `model`. It writes one comment of its own,
+only when it has a finding, and updates it on the next finding. It never blocks: a failure or a timeout leaves the
+run green. Turn it off with `performance: false`.
+
 ## Failure contract
 
 A router, budget or rate-limit failure is not a review finding. When

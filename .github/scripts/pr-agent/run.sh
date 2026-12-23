@@ -7,6 +7,8 @@
 #
 # Env: BASE_URL API_KEY JOB_TOKEN MODEL MAX_TOKENS JOB_TIMEOUT_MINUTES RUBRIC_FILE
 #      PR_URL RUN_REVIEW RUN_IMPROVE RUN_DESCRIBE
+#      SETTINGS_FILE adds PR-Agent settings, one KEY=VALUE per line. With RESULT_FILE the review is written
+#      to that file, only when it has a finding, and SETTINGS_FILE has to turn publishing off.
 #      Verdict mode (VERDICT=true) also needs HEAD_SHA REPOSITORY and reads GITHUB_API_URL.
 set -euo pipefail
 
@@ -74,6 +76,7 @@ trap 'rm -f "$env_file"' EXIT
     echo "PR_REVIEWER__REQUIRE_RISK_ASSESSMENT=true"
     echo "PR_REVIEWER__PUBLISH_MERGE_RECOMMENDATION_STATUS=true"
   fi
+  if [ -n "${SETTINGS_FILE:-}" ]; then cat "$SETTINGS_FILE"; fi
 } > "$env_file"
 export OPENAI__KEY="$API_KEY"
 export OPENAI__API_BASE="$BASE_URL"
@@ -90,14 +93,23 @@ if [ -z "${tools// /}" ]; then
 fi
 
 log="$(mktemp)"
-trap 'rm -f "$env_file" "$log"' EXIT
+container="pr-agent-$$-$RANDOM"
+trap 'rm -f "$env_file" "$log"; [ -z "${RESULT_FILE:-}" ] || docker rm -f "$container" >/dev/null 2>&1 || true' EXIT
+
+# The Docker daemon does not see this job's files, so a result is copied out of the stopped container.
+keep=(--rm) output=()
+if [ -n "${RESULT_FILE:-}" ]; then
+  keep=(--name "$container")
+  output=(--output /tmp/review.md --json-output /tmp/review.json)
+fi
 
 run_tool() {
-  docker run --rm --env-file "$env_file" \
+  if [ -n "${RESULT_FILE:-}" ]; then docker rm -f "$container" >/dev/null 2>&1 || true; fi
+  docker run "${keep[@]}" --env-file "$env_file" \
     --env OPENAI__KEY --env OPENAI__API_BASE --env GITHUB__USER_TOKEN \
     --env PR_REVIEWER__EXTRA_INSTRUCTIONS \
     --env PR_CODE_SUGGESTIONS__EXTRA_INSTRUCTIONS \
-    "$image" --pr_url "$PR_URL" "$1" 2>&1 | tee "$log"
+    "$image" ${output[@]+"${output[@]}"} --pr_url "$PR_URL" "$1" 2>&1 | tee "$log"
 }
 # PR-Agent 0.45.0 exits 0 whatever happened; a failed request is logged as
 # exactly this line. Fixed upstream in qodo-ai/pr-agent#3368 — drop this
@@ -165,6 +177,13 @@ for tool in $tools; do
     exit 1
   fi
 done
+
+if [ -n "${RESULT_FILE:-}" ]; then
+  docker cp "$container:/tmp/review.json" "$RESULT_FILE.json"
+  findings="$(python3 -c 'import json, sys; print(len(json.load(open(sys.argv[1]))["review"]["key_issues_to_review"]))' "$RESULT_FILE.json")"
+  echo "Findings: $findings"
+  if [ "$findings" -gt 0 ]; then docker cp "$container:/tmp/review.md" "$RESULT_FILE"; fi
+fi
 
 if [ "${VERDICT:-false}" = "true" ]; then
   verdict_gate

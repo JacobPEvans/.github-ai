@@ -260,3 +260,51 @@ test('verdict with no check run exits 1 and reports was not published', () => {
   expect(run.result.exitCode).toBe(1);
   expect(run.stdout).toContain('was not published');
 });
+
+// run.sh with RESULT_FILE and a stand-in `docker` whose container holds a review with `findings` findings.
+function runForFile(findings) {
+  const dir = mkdtempSync(join(tmpdir(), 'pr-agent-run-'));
+  try {
+    const review = JSON.stringify({ review: { key_issues_to_review: Array(findings).fill({}) } });
+    writeFileSync(join(dir, 'docker'), `#!/usr/bin/env bash
+case "$1" in
+  run) printf '%s\\n' "$@" > "$CALLS"; while [ "$1" != --env-file ]; do shift; done; cat "$2" >> "$CALLS" ;;
+  cp) case "$2" in *.json) printf '%s' '${review}' > "$3" ;; *) echo faster > "$3" ;; esac ;;
+esac
+`);
+    chmodSync(join(dir, 'docker'), 0o755);
+    const result = Bun.spawnSync(['bash', script], {
+      cwd: dir,
+      env: {
+        ...process.env,
+        PATH: `${dir}:${process.env.PATH}`,
+        BASE_URL: 'https://router.invalid/v1',
+        API_KEY: 'k',
+        JOB_TOKEN: 't',
+        MODEL: 'medium',
+        JOB_TIMEOUT_MINUTES: '5',
+        MAX_TOKENS: '32000',
+        RUBRIC_FILE: join(process.cwd(), 'pr-agent', 'performance.toml'),
+        SETTINGS_FILE: join(process.cwd(), 'pr-agent', 'performance.env'),
+        RESULT_FILE: join(dir, 'result.md'),
+        PR_URL: 'https://github.com/o/r/pull/1',
+        RUN_REVIEW: 'true',
+        CALLS: join(dir, 'calls'),
+      },
+    });
+    return { result, posted: existsSync(join(dir, 'result.md')), calls: readFileSync(join(dir, 'calls'), 'utf8') };
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+}
+
+test('the performance review publishes nothing itself and leaves a file only for a finding', () => {
+  const found = runForFile(1);
+  expect(found.result.exitCode).toBe(0);
+  expect(found.calls).toContain('--json-output');
+  expect(found.calls).toContain('CONFIG__PUBLISH_OUTPUT=false\n');
+  expect(found.posted).toBe(true);
+  const silent = runForFile(0);
+  expect(silent.result.exitCode).toBe(0);
+  expect(silent.posted).toBe(false);
+});
