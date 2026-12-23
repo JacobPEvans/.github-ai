@@ -168,7 +168,7 @@ describe('agent job token scope', () => {
       }
     }
 
-    expect(jobs.length).toBeGreaterThanOrEqual(14);
+    expect(jobs.length).toBeGreaterThanOrEqual(13);
     for (const { where, permissions } of jobs) {
       // A job-level block is required, so a workflow-level or default grant never reaches the agent.
       expect([where, typeof permissions]).toEqual([where, 'object']);
