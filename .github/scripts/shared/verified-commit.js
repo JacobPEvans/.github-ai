@@ -147,7 +147,7 @@ async function openPr({ github, context, core, branch, title, body, baseBranch, 
   }
   await createCommitOnBranch(github, `${owner}/${repo}`, branch, title, baseOid, changes);
   const { data: pr } = await github.rest.pulls.create({ owner, repo, head: branch, base, title, body });
-  // The opener enables native auto-merge; human:review keeps a person in the loop by leaving it off.
+  // The opener enables native auto-merge; human:review leaves it off until a second reader takes the label away.
   if (labels?.length) await github.rest.issues.addLabels({ owner, repo, issue_number: pr.number, labels });
   if (labels?.includes('human:review') || !autoMerge) {
     core.setOutput('auto_merge', 'false');

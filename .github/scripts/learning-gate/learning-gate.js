@@ -83,7 +83,7 @@ function assessProposal({ labels, files, allowedPaths, initialHeadSha, currentHe
       continue;
     }
     if (file.status !== 'modified') reasons.push('added, deleted, or renamed files require review');
-    if (isForcedReviewPath(filename)) reasons.push('protected paths require human review');
+    if (isForcedReviewPath(filename)) reasons.push('protected paths need a second reader');
     if (!patterns.some((pattern) => matchesGlob(filename, pattern))) {
       reasons.push('changed path is outside the allowlist');
     }
@@ -457,7 +457,7 @@ async function publish({ github, context, core }) {
         reason = 'all held-out scores met or exceeded baseline; auto-merge requested';
       } catch {
         verdict = 'review';
-        reason = 'auto-merge request failed; human review is required';
+        reason = 'auto-merge request failed; a second reader is required';
       }
     }
     if (verdict === 'review') {
