@@ -36,11 +36,11 @@ inputs:
     required: false
     default: "4000"
   pr-title:
-    description: Pull request title; read only by the semantic rubric.
+    description: Pull request title; read by the semantic and security rubrics.
     required: false
     default: ""
   pr-body:
-    description: Pull request body; read only by the semantic rubric.
+    description: Pull request body; read by the semantic and security rubrics.
     required: false
     default: ""
   items:
@@ -97,9 +97,10 @@ runs:
         } >> diff.txt
         rm -f superseded.diff
 
-    # The semantic rubric judges the title and body against the diff; its prompt reads all of them from {{diff}}.
+    # The semantic rubric judges the title and body against the diff. The security rubric reads where they say that a
+    # test moved or which check replaces it. Both prompts read all of them from {{diff}}.
     - name: Add the pull request title and body after the diff
-      if: inputs.rubric == 'semantic'
+      if: inputs.rubric == 'semantic' || inputs.rubric == 'security'
       shell: bash
       env:
         PR_TITLE: ${{ inputs.pr-title }}
