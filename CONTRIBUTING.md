@@ -162,7 +162,8 @@ reusable workflows from our own organizations to their floating major tag, which
 
 The OIDC merge gate, `_ai-merge-gate-oidc.yml`, keeps a reviewed release SHA. Do not pin `@main`, `@develop` or a branch.
 
-A patch update from Renovate merges once the Merge Gate is green. A person merges a minor or major update.
+Which Renovate updates merge by themselves and which one a person merges is in
+[Dependency Trust](https://github.com/JacobPEvans/.github/blob/main/SECURITY.md#dependency-trust).
 
 ## Commit Messages
 
