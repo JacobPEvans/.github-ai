@@ -5,6 +5,13 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/),
 and this project adheres to [Semantic Versioning](https://semver.org/).
 
+## [4.10.0](https://github.com/JacobPEvans/.github-ai/compare/v4.9.0...v4.10.0) (2026-12-23)
+
+
+### Features
+
+* **runner-image:** add bun ([#480](https://github.com/JacobPEvans/.github-ai/issues/480)) ([754bed9](https://github.com/JacobPEvans/.github-ai/commit/754bed9008ce500dc26abe744ae4a3c25b5ae0d5))
+
 ## [4.9.0](https://github.com/JacobPEvans/.github-ai/compare/v4.8.0...v4.9.0) (2026-12-23)
 
 
