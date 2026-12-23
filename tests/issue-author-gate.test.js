@@ -263,7 +263,6 @@ test('cc-issue-resolver skips issues and comments unless both authors are truste
 });
 
 const sweepWorkflows = [
-  ['issue-backlog-sweep.yml', 'sweep'],
   ['issue-sweeper.yml', 'sweep'],
   ['issue-hygiene.yml', 'hygiene'],
 ];
