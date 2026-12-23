@@ -183,9 +183,8 @@ Loop prevention is handled by the OpenHands precheck and the `openhands:blocked`
 `cc-dep-review.yml` is the deliberate **inverse** of Layer 3 — it runs ONLY on
 dependency-bot PRs and skips everything else. It is two layers, reported under the
 separate AI Merge Gate (JacobPEvans/.github → SECURITY.md → Dependency Trust): a
-deterministic native gate and an advisory AI review. Renovate opens the bump PRs. A
-patch bump merges after the Merge Gate is green. A minor or major bump is merged by a
-person. This workflow has no internal auto-merge — it only labels and comments.
+deterministic native gate and an advisory AI review. Renovate opens the bump PRs
+and merges them by the rules of that section. This workflow has no internal auto-merge — it only labels and comments.
 
 A `check-eligibility` job is the inverse gate: it runs the paid Claude review ONLY when the
 PR author is a dependency bot (`bot_authors`), the highest semver bump type is in scope

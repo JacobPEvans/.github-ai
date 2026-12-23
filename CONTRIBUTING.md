@@ -55,10 +55,10 @@ jobs:
     timeout-minutes: 5
     steps:
       - name: Checkout repository
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Checkout ai-workflows scripts
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: JacobPEvans/.github-ai
           ref: ${{ job.workflow_sha }}
@@ -161,6 +161,9 @@ reusable workflows from our own organizations to their floating major tag, which
 ```
 
 The OIDC merge gate, `_ai-merge-gate-oidc.yml`, keeps a reviewed release SHA. Do not pin `@main`, `@develop` or a branch.
+
+Which Renovate updates merge by themselves and which one a person merges is in
+[Dependency Trust](https://github.com/JacobPEvans/.github/blob/main/SECURITY.md#dependency-trust).
 
 ## Commit Messages
 
