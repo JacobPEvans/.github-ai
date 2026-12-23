@@ -2,11 +2,11 @@
 # Reusable: new pull request size gate.
 #
 # Fails a pull request created after the cutoff when it changes more than 1,000
-# lines, not counting generated and lock files, or the skill folders that the
-# package manager installs and its own audit checks. Earlier pull requests, and
-# promotions into main from develop or promote/<version> (which carry
-# already-checked pull requests), skip
-# the job. The AI Merge Gate calls it, so every repository that runs the gate gets it.
+# lines, not counting deleted files, generated and lock files, or the skill
+# folders that the package manager installs and its own audit checks. Earlier
+# pull requests, and promotions into main from develop or promote/<version>
+# (which carry already-checked pull requests), skip the job. The AI
+# Merge Gate calls it, so every repository that runs the gate gets it.
 name: New PR size gate
 
 "on":
@@ -43,7 +43,8 @@ jobs:
           message_if_xl: >-
             This PR is over 1000 changed lines (additions + deletions). Split it
             into stacked PRs, with each PR based on the previous one's branch.
-            Generated and lock files are not counted.
+            Deleted files and generated and lock files are not counted.
+          ignore_file_deletions: 'true'
           files_to_ignore: |
             flake.lock
             package-lock.json
