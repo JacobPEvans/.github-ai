@@ -5,6 +5,13 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/),
 and this project adheres to [Semantic Versioning](https://semver.org/).
 
+## [4.12.0](https://github.com/JacobPEvans/.github-ai/compare/v4.11.0...v4.12.0) (2026-12-23)
+
+
+### Features
+
+* **openhands:** use the tools of the runner image ([#469](https://github.com/JacobPEvans/.github-ai/issues/469)) ([98b80c0](https://github.com/JacobPEvans/.github-ai/commit/98b80c0199e8ed306f0d0cd7f41d7a235b6d63a8))
+
 ## [4.11.0](https://github.com/JacobPEvans/.github-ai/compare/v4.10.0...v4.11.0) (2026-12-23)
 
 
