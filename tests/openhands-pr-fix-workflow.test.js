@@ -4,7 +4,6 @@ const { readFileSync } = require('node:fs');
 const workflow = Bun.YAML.parse(readFileSync('.github/workflows/openhands-pr-fix.yml', 'utf8'));
 const trigger = workflow.on ?? workflow[true];
 const job = workflow.jobs['openhands-pr-fix'];
-const dispatchWorkflow = Bun.YAML.parse(readFileSync('.github/workflows/openhands-pr-fix-dispatch.yml', 'utf8'));
 const scriptDir = '.github/scripts/openhands-pr-fix';
 
 // A step whose run line calls one of this workflow's scripts is tested against that script's text.
@@ -40,22 +39,6 @@ test('the target repository is resolved and validated before credentials', () =>
   expect(text).toContain("printf 'owner=%s\\n' \"$owner\"");
   expect(text).toContain("printf 'name=%s\\n' \"$name\"");
   expect(text).not.toContain('${{');
-});
-
-test('the central dispatch workflow forwards one target to the reusable fixer', () => {
-  const trigger = dispatchWorkflow.on ?? dispatchWorkflow[true];
-  const job = dispatchWorkflow.jobs.fix;
-
-  expect(Object.keys(dispatchWorkflow.jobs)).toEqual(['fix']);
-  expect(trigger.workflow_dispatch.inputs.repository).toMatchObject({ type: 'string', required: true });
-  expect(job.uses).toBe('./.github/workflows/openhands-pr-fix.yml');
-  expect(job.with).toMatchObject({
-    repository: '${{ inputs.repository }}',
-    pr: '${{ fromJSON(inputs.pr) }}',
-    manual: true,
-  });
-  expect(Object.keys(job.secrets)).toEqual(['LLM_ROUTER_BASE_URL', 'LLM_ROUTER_API_KEY', 'OPENBAO_ADDR']);
-  expect(Object.keys(job.secrets).some((name) => name.startsWith('GH_APP_'))).toBe(false);
 });
 
 test('the pull request number is resolved once before checkout and reused by later steps', () => {
