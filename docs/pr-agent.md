@@ -21,8 +21,8 @@ release pull requests, or a provenance footer.
 A second job, `Performance review`, asks one question: can the change make a build, a test run, a deployment or a
 service noticeably faster (a minute per run, or a fifth of its time)? Its rubric is `pr-agent/performance.toml`, its
 settings are `pr-agent/performance.env`. It always uses the local role in `model`. It writes one comment of its own,
-only when it has a finding, and updates it on the next finding. It never blocks: a failure or a timeout leaves the
-run green. Turn it off with `performance: false`.
+only when it has a finding, and updates it on the next finding. It never blocks: a failure or a timeout is a warning in the
+job, and the check stays green. Turn it off with `performance: false`.
 
 ## Failure contract
 
