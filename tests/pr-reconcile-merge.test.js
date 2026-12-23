@@ -214,7 +214,7 @@ describe('sweep merge', () => {
     expect(promoted.rest.pulls.merge.mock.calls[0][0].merge_method).toBe('merge');
   });
 
-  it('treats only declared Renovate Apps as Renovate, and a major update still needs the AI gate', async () => {
+  it('treats only declared Renovate Apps as Renovate, and leaves a major update with a green AI gate to a person', async () => {
     const repoGate = { checks: [green('lint'), green('CI / Merge Gate')] };
     const branch = (ref) => ({ ref, sha: 'head1', repo: { full_name: 'test-owner/test-repo' } });
     const updateApp = { login: 'jacobpevans-release-please[bot]', type: 'Bot' };
@@ -232,6 +232,9 @@ describe('sweep merge', () => {
     ];
     for (const major of majors) {
       expect((await reconcileOne(github(major, repoGate))).merge.reason).toBe('no-gate-success');
+      const allGreen = github(major);
+      expect((await reconcileOne(allGreen)).merge.reason).toBe('renovate-major');
+      expect(allGreen.rest.pulls.merge).not.toHaveBeenCalled();
     }
   });
 
