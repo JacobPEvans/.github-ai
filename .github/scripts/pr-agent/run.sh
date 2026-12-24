@@ -9,7 +9,7 @@
 #      PR_URL RUN_REVIEW RUN_IMPROVE RUN_DESCRIBE
 #      SETTINGS_FILE adds PR-Agent settings, one KEY=VALUE per line. With RESULT_FILE the review is written
 #      to that file, only when it has a finding, and SETTINGS_FILE has to turn publishing off.
-#      Verdict mode (VERDICT=true) also needs HEAD_SHA REPOSITORY and reads GITHUB_API_URL.
+#      VERDICT=true fails the job unless PR-Agent's own merge verdict on the review passes. Needs RUN_REVIEW.
 set -euo pipefail
 
 # shellcheck source-path=SCRIPTDIR
@@ -21,12 +21,6 @@ set -euo pipefail
 : "${JOB_TOKEN:?JOB_TOKEN is required}"
 : "${RUBRIC_FILE:?RUBRIC_FILE is required}"
 : "${PR_URL:?PR_URL is required}"
-
-# Verdict mode reads the check run that PR-Agent publishes for this head commit.
-if [ "${VERDICT:-false}" = "true" ]; then
-  : "${HEAD_SHA:?HEAD_SHA is required when VERDICT is true}"
-  : "${REPOSITORY:?REPOSITORY is required when VERDICT is true}"
-fi
 
 # Pinned by digest as well as tag: the tag is mutable, and a review's behaviour
 # should change only when this line does. Renovate tracks the tag.
@@ -72,11 +66,9 @@ trap 'rm -f "$env_file"' EXIT
   # Review labels would need issues: write to create a label that is missing.
   echo "PR_REVIEWER__ENABLE_REVIEW_LABELS_SECURITY=false"
   echo "PR_REVIEWER__ENABLE_REVIEW_LABELS_EFFORT=false"
-  # The merge verdict is published as the check run that verdict mode reads back.
   if [ "${VERDICT:-false}" = "true" ]; then
     echo "PR_REVIEWER__REQUIRE_MERGE_RECOMMENDATION=true"
     echo "PR_REVIEWER__REQUIRE_RISK_ASSESSMENT=true"
-    echo "PR_REVIEWER__PUBLISH_MERGE_RECOMMENDATION_STATUS=true"
   fi
   if [ -n "${SETTINGS_FILE:-}" ]; then cat "$SETTINGS_FILE"; fi
 } > "$env_file"
@@ -94,19 +86,27 @@ if [ -z "${tools// /}" ]; then
   exit 1
 fi
 
+if [ "${VERDICT:-false}" = "true" ] && [ "${RUN_REVIEW:-false}" != "true" ]; then
+  echo "::error::A verdict needs the review tool: enable review."
+  exit 1
+fi
+
 log="$(mktemp)"
 container="pr-agent-$$-$RANDOM"
-trap 'rm -f "$env_file" "$log"; [ -z "${RESULT_FILE:-}" ] || docker rm -f "$container" >/dev/null 2>&1 || true' EXIT
+trap 'rm -f "$env_file" "$log"; [ "${keep[0]}" != --name ] || docker rm -f "$container" >/dev/null 2>&1 || true' EXIT
 
 # The Docker daemon does not see this job's files, so a result is copied out of the stopped container.
 keep=(--rm) output=()
 if [ -n "${RESULT_FILE:-}" ]; then
   keep=(--name "$container")
   output=(--output /tmp/review.md --json-output /tmp/review.json)
+elif [ "${VERDICT:-false}" = "true" ]; then
+  keep=(--name "$container")
+  output=(--json-output /tmp/review.json)
 fi
 
 run_tool() {
-  if [ -n "${RESULT_FILE:-}" ]; then docker rm -f "$container" >/dev/null 2>&1 || true; fi
+  if [ "${keep[0]}" = --name ]; then docker rm -f "$container" >/dev/null 2>&1 || true; fi
   docker run "${keep[@]}" --env-file "$env_file" \
     --env OPENAI__KEY --env OPENAI__API_BASE --env GITHUB__USER_TOKEN \
     --env PR_REVIEWER__EXTRA_INSTRUCTIONS \
@@ -119,33 +119,19 @@ run_tool() {
 failed() { grep -q "Failed to process the command\." "$log"; }
 gateway_reason() { bash "$(dirname "$0")/../shared/gateway-failure.sh" classify "$log"; }
 
-# Reads the PR Agent - Review check run for the head commit and maps its
-# conclusion to the job result. Anything other than success or neutral fails.
+# Maps the verdict that PR-Agent computed for the review to the job result. Only the two passing verdicts pass.
 verdict_gate() {
-  local body status conclusion
-  body="$(mktemp)"
-  status="$(curl -sS -o "$body" -w '%{http_code}' \
-    -H @<(printf 'Authorization: Bearer %s\n' "$JOB_TOKEN") \
-    -H 'Accept: application/vnd.github+json' \
-    "${GITHUB_API_URL:-https://api.github.com}/repos/$REPOSITORY/commits/$HEAD_SHA/check-runs?check_name=PR%20Agent%20-%20Review")" || true
-  conclusion="$(python3 -c '
-import json, sys
-runs = json.load(open(sys.argv[1])).get("check_runs", [])
-runs.sort(key=lambda r: r.get("completed_at") or r.get("started_at") or "", reverse=True)
-print(runs[0].get("conclusion") or "" if runs else "")
-' "$body")" || conclusion=""
-  rm -f "$body"
-  case "$conclusion" in
-    success | neutral)
-      echo "PR Agent verdict: $conclusion"
-      exit 0
-      ;;
-    failure)
+  local verdict
+  docker cp "$container:/tmp/review.json" "$log" >/dev/null || true
+  verdict="$(python3 -c 'import json, sys; print(json.load(open(sys.argv[1]))["review"]["merge_recommendation"])' "$log" 2>/dev/null)" || verdict=""
+  case "$verdict" in
+    no_concerns_found | needs_review) echo "PR Agent verdict: $verdict" ;;
+    changes_required)
       echo "::error::PR Agent verdict: changes required"
       exit 1
       ;;
     *)
-      echo "::error::PR Agent verdict was not published (HTTP ${status:-000})"
+      echo "::error::PR Agent gave no verdict"
       exit 1
       ;;
   esac
@@ -167,7 +153,7 @@ for tool in $tools; do
   echo "::endgroup::"
   if failed; then
     # A router, budget or 429 failure is not a review finding: the job fails and
-    # the following steps post an "AI review not performed" check run and an ops
+    # the following step posts an "AI review not performed" error and an ops
     # alert. The remaining tools would hit the same refusal, so they are not run.
     reason="$(gateway_reason)"
     if [ -n "$reason" ]; then
@@ -178,6 +164,7 @@ for tool in $tools; do
     echo "::error::pr-agent $tool failed; nothing was posted."
     exit 1
   fi
+  if [ "$tool" = review ] && [ "${VERDICT:-false}" = "true" ]; then verdict_gate; fi
 done
 
 if [ -n "${RESULT_FILE:-}" ]; then
@@ -185,8 +172,4 @@ if [ -n "${RESULT_FILE:-}" ]; then
   findings="$(python3 -c 'import json, sys; print(len(json.load(open(sys.argv[1]))["review"]["key_issues_to_review"]))' "$RESULT_FILE.json")"
   echo "Findings: $findings"
   if [ "$findings" -gt 0 ]; then docker cp "$container:/tmp/review.md" "$RESULT_FILE"; fi
-fi
-
-if [ "${VERDICT:-false}" = "true" ]; then
-  verdict_gate
 fi

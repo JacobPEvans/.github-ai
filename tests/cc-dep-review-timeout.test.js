@@ -67,8 +67,7 @@ test('the five-minute job retains its bound and the agent has a three-minute ste
 const reportJob = workflow.jobs['report-deadline'];
 const reportStep = (name) => reportJob.steps.find((candidate) => candidate.name === name);
 
-test('deadline reports use the neutral check-run path from a job that runs no agent', () => {
-  const mint = reportStep('Mint the check-run token for the agent deadline');
+test('the deadline report is a job of its own that runs no agent and uses no App', () => {
   const report = reportStep('Report agent deadline');
   const fail = step('Fail on non-deadline agent errors');
 
@@ -79,20 +78,14 @@ test('deadline reports use the neutral check-run path from a job that runs no ag
   expect(classify.env.EXECUTION_FILE).toBe('${{ steps.agent.outputs.execution_file }}');
   expect(classify.run).toContain('[ -r "$EXECUTION_FILE" ]');
   expect(classify.run).toContain("select(.type == \"result\")][-1].subtype");
-  expect(step('Mint the check-run token for the agent deadline')).toBeUndefined();
   expect(step('Report agent deadline')).toBeUndefined();
   expect(review.outputs.time_bound).toBe('${{ steps.deadline.outputs.time_bound }}');
   expect(reportJob.needs).toContain('review');
   expect(reportJob.if).toBe("always() && needs.review.outputs.time_bound == 'true'");
   expect(reportJob.permissions).toEqual({ contents: 'read' });
   expect(reportJob.steps.some((s) => /run-ai-agent$/.test(s.uses || ''))).toBe(false);
-  expect(mint.uses).toBe('./.ai-workflows/.github/actions/run-ai-agent/mint-check-token');
-  expect(mint['continue-on-error']).toBe(true);
-  expect(mint.with.client_id).toBe('${{ vars.GH_APP_CLAUDE_BOT_ID }}');
-  expect(mint.with.private_key).toBe('${{ secrets.GH_APP_CLAUDE_BOT_PRIVATE_KEY }}');
   expect(report.env.CONCLUSION).toBe('neutral');
-  expect(report.env.CHECK_HEAD_SHA).toBe('${{ github.event.pull_request.head.sha }}');
-  expect(report.env.CHECK_SUMMARY).toBe('${{ needs.review.outputs.check_summary }}');
+  expect(report.env.CHECK_NAME).toBe('');
   expect(report.env.DEADLINE_CLASS).toBe('${{ needs.review.outputs.deadline_class }}');
   expect(report.env.NTFY_BASE_URL).toBeUndefined();
   expect(report.env.RUN_URL).toBeUndefined();
@@ -101,26 +94,24 @@ test('deadline reports use the neutral check-run path from a job that runs no ag
   expect(fail.if).toContain("steps.deadline.outputs.time_bound != 'true'");
 });
 
-test('the max-turns subtype reports a neutral check without an alert', () => {
+test('the max-turns subtype reports neutral without an alert', () => {
   const deadline = classifyDeadline({ subtype: 'error_max_turns' });
   const report = reportStep('Report agent deadline');
 
   expect(deadline).toEqual({
     time_bound: 'true',
     deadline_class: 'agent-max-turns',
-    check_summary: 'bound reached (max turns): no review produced',
   });
   expect(report.env.CONCLUSION).toBe('neutral');
   expect(report.env.NTFY_BASE_URL).toBeUndefined();
 });
 
-test('the three-minute time bound retains its neutral summary and reason class', () => {
+test('the three-minute time bound retains its reason class', () => {
   const deadline = classifyDeadline({ subtype: 'error_during_execution', secondsAgo: 180 });
 
   expect(deadline).toEqual({
     time_bound: 'true',
     deadline_class: 'agent-time-bound',
-    check_summary: 'time-bound: no review produced',
   });
 });
 
@@ -141,23 +132,4 @@ test('gateway responses cannot upload or publish a handoff', () => {
 test('the dogfood caller passes both deadline alert secrets', () => {
   expect(dogfoodWorkflow.jobs.review.secrets.NTFY_BASE_URL).toBe('${{ secrets.NTFY_BASE_URL }}');
   expect(dogfoodWorkflow.jobs.review.secrets.GH_APP_CLAUDE_BOT_PRIVATE_KEY).toBe('${{ secrets.GH_APP_CLAUDE_BOT_PRIVATE_KEY }}');
-});
-
-test('only the dependency review deadline job uses the check-token mint action', () => {
-  const runAiAgentText = readFileSync('.github/actions/run-ai-agent/action.yml', 'utf8');
-  const runAiAgent = Bun.YAML.parse(runAiAgentText);
-  const report = runAiAgent.runs.steps.find((candidate) => candidate.name === 'Report gateway unavailability');
-  const workflowText = readFileSync('.github/workflows/cc-dep-review.yml', 'utf8');
-  const mintActionPath = '.github/actions/run-ai-agent/mint-check-token/action.yml';
-  const mintAction = Bun.YAML.parse(readFileSync(mintActionPath, 'utf8'));
-  const mintActionText = readFileSync(mintActionPath, 'utf8');
-
-  expect(runAiAgentText).not.toContain('mint-check-token');
-  expect(report.env.GITHUB_TOKEN).toBeUndefined();
-  expect(workflowText).not.toContain('actions/create-github-app-token');
-  expect(runAiAgentText).not.toContain('actions/create-github-app-token');
-  expect(Object.keys(mintAction.inputs).sort()).toEqual(['client_id', 'private_key']);
-  expect(mintAction.outputs.token.value).toBe('${{ steps.mint.outputs.token }}');
-  expect(mintAction.runs.steps[0].uses).toMatch(/^actions\/create-github-app-token@[0-9a-f]{40}$/);
-  expect(mintAction.runs.steps[0].with['permission-checks']).toBe('write');
 });
