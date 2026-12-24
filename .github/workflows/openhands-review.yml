@@ -161,9 +161,9 @@ jobs:
             case "$rc" in 0 | 124 | 137) ;; *) exit "$rc" ;; esac
             state=$(bash ../.ai-workflows/.github/scripts/openhands/review-state.sh)
             [ "$state" = NONE ] || exit 0
-            echo "::warning::OpenHands ended an attempt without posting a review on $HEAD_SHA (exit $rc; 124 means its time was over)"
+            echo "::warning::OpenHands ended an attempt without a review on $HEAD_SHA that has each finding in a line comment (exit $rc; 124 means its time was over)"
           done
-          echo "::error::OpenHands posted no review on $HEAD_SHA; the warnings above say how each attempt ended"
+          echo "::error::OpenHands posted no review on $HEAD_SHA that has each finding in a line comment; the warnings above say how each attempt ended"
           exit 1
 
   verdict:
@@ -198,16 +198,17 @@ jobs:
           state=$(bash .ai-workflows/.github/scripts/openhands/review-state.sh)
           echo "OpenHands review state on $HEAD_SHA: $state"
           if [ "$state" = "NONE" ]; then
-            echo "::error::OpenHands posted no review on $HEAD_SHA, so the review did not complete"
+            echo "::error::OpenHands posted no review on $HEAD_SHA that has each finding in a line comment, so the review did not complete"
             exit 1
           fi
           if [ "$state" = "CHANGES_REQUESTED" ] && [ "$BLOCK" = "true" ]; then
             echo "::error::OpenHands requested changes on $HEAD_SHA. Fix the critical finding, or dismiss the review and re-run this job."
             exit 1
           fi
+          [ "$state" != "CHANGES_REQUESTED" ] || exit 0
           # GitHub keeps a change request open until it is dismissed, and this reviewer never approves.
           gh api --paginate "repos/$REPOSITORY/pulls/$PR_NUMBER/reviews?per_page=100" --jq \
-            '.[] | select(.user.login == env.REVIEWER and .commit_id != env.HEAD_SHA and .state == "CHANGES_REQUESTED") | .id' |
+            '.[] | select(.user.login == env.REVIEWER and .state == "CHANGES_REQUESTED") | .id' |
             while read -r id; do
               gh api --silent -X PUT "repos/$REPOSITORY/pulls/$PR_NUMBER/reviews/$id/dismissals" \
                 -f event=DISMISS -f message="Superseded by the review on $HEAD_SHA."

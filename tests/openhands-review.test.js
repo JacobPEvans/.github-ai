@@ -80,7 +80,7 @@ case "$(wc -l < "${dir}/limits" | tr -d ' ')" in ${attempts.map(([code], i) => `
   expect(attempt([2, 'NONE'])).toMatchObject({ exitCode: 2, limits: ['281s'] });
 });
 
-// Runs the verdict step with a stub `gh` that filters a reviews fixture and logs every dismissal.
+// Runs the verdict step with a stub `gh` that filters a reviews fixture, answers 0 line comments, and logs every dismissal.
 const runVerdict = (reviews) => {
   const dir = mkdtempSync(join(tmpdir(), 'openhands-verdict-'));
   const log = join(dir, 'dismissed.log');
@@ -89,9 +89,10 @@ const runVerdict = (reviews) => {
   writeFileSync(
     join(dir, 'gh'),
     `#!/usr/bin/env bash
+address=$2
 for arg in "$@"; do case "$arg" in repos/*/dismissals) echo "$arg" >> "${log}"; exit 0 ;; esac; done
 while [ $# -gt 0 ]; do [ "$1" = --jq ] && { filter=$2; break; }; shift; done
-jq -r "$filter" "${join(dir, 'reviews.json')}"
+case "$address" in *"/comments"*) jq -r "$filter" <<< '[]' ;; *) jq -r "$filter" "${join(dir, 'reviews.json')}" ;; esac
 `,
   );
   chmodSync(join(dir, 'gh'), 0o755);
@@ -111,16 +112,17 @@ jq -r "$filter" "${join(dir, 'reviews.json')}"
   });
   return { exitCode, dismissed: readFileSync(log, 'utf8').split('\n').filter(Boolean) };
 };
-const reviewOf = (id, login, commit, state) => ({ id, user: { login }, commit_id: commit, state });
+const reviewOf = (id, login, commit, state) => ({ id, user: { login }, commit_id: commit, state, body: 'No findings.' });
 
-test("a clean review of the head commit dismisses only the reviewer's own older change requests", () => {
+test("a clean review of the head commit dismisses only the reviewer's own earlier change requests", () => {
   const result = runVerdict([
     reviewOf(1, 'bot', 'old', 'CHANGES_REQUESTED'),
     reviewOf(2, 'person', 'old', 'CHANGES_REQUESTED'),
-    reviewOf(3, 'bot', 'old', 'COMMENTED'),
+    reviewOf(3, 'bot', 'head', 'CHANGES_REQUESTED'),
     reviewOf(4, 'bot', 'head', 'COMMENTED'),
   ]);
-  expect(result).toEqual({ exitCode: 0, dismissed: ['repos/owner/repo/pulls/1/reviews/1/dismissals'] });
+  const dismissal = (id) => `repos/owner/repo/pulls/1/reviews/${id}/dismissals`;
+  expect(result).toEqual({ exitCode: 0, dismissed: [dismissal(1), dismissal(3)] });
 });
 
 test('no change request is dismissed before the head commit has a clean review', () => {

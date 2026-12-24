@@ -67,6 +67,8 @@ trap 'rm -f "$env_file"' EXIT
   # silent-green failure this whole workflow exists to remove.
   echo "CONFIG__PROPAGATE_TOOL_ERRORS=true"
   echo "PR_REVIEWER__PERSISTENT_COMMENT=true"
+  # Findings with a fix and all suggestions become changes that one click accepts.
+  echo "PR_CODE_SUGGESTIONS__COMMITTABLE_CODE_SUGGESTIONS=true"
   # Review labels would need issues: write to create a label that is missing.
   echo "PR_REVIEWER__ENABLE_REVIEW_LABELS_SECURITY=false"
   echo "PR_REVIEWER__ENABLE_REVIEW_LABELS_EFFORT=false"
