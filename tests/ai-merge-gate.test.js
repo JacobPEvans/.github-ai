@@ -175,8 +175,7 @@ test('the final check always runs and passes only when every required review pas
   expect(final.if).toBe("always() && needs.router.result != 'skipped'");
   // A skipped job counts as a passed required check, so it must not carry the required name.
   expect(final.name).toBe("${{ needs.router.result == 'skipped' && 'No review for this event' || 'AI Merge Gate' }}");
-  expect(final.steps[0].run).toContain('copilot');
-  const script = final.steps[1].run;
+  const script = final.steps[0].run;
 
   for (const scenario of fixture.gate_scenarios) {
     const [gitleaks, leak, security, semantic, size] = scenario.results;
