@@ -71,7 +71,7 @@ jobs:
   reconcile:
     name: Reconcile
     runs-on: ${{ inputs.runner_label == 'review' && 'review' || 'ubuntu-24.04' }}
-    timeout-minutes: 5
+    timeout-minutes: 2
     outputs:
       conflict_prs: ${{ steps.reconcile.outputs.conflict_prs || '[]' }}
     steps:

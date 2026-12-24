@@ -258,7 +258,7 @@ jobs:
     permissions:
       contents: read
       pull-requests: write
-    timeout-minutes: 7
+    timeout-minutes: 10
     steps:
       - name: Checkout ai-workflows scripts and rubric
         continue-on-error: true

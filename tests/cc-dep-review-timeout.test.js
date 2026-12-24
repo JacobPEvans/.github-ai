@@ -58,7 +58,7 @@ test('dependency review agent turn and output budgets are bounded', () => {
 });
 
 test('the five-minute job retains its bound and the agent has a three-minute step deadline', () => {
-  expect(review['timeout-minutes']).toBe("${{ github.event_name == 'pull_request' && 5 || 30 }}");
+  expect(review['timeout-minutes']).toBe(5);
   expect(agent.id).toBe('agent');
   expect(agent['timeout-minutes']).toBe(3);
   expect(agent['continue-on-error']).toBe(true);

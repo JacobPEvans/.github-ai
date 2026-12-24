@@ -38,7 +38,7 @@ jobs:
       github.event.pull_request.user.login == 'jacobpevans-release-please[bot]'
     runs-on: ubuntu-26.04
     permissions: {}
-    timeout-minutes: 5
+    timeout-minutes: 2
     steps:
       - name: Dependency or release pull request
         run: echo "Not reviewed by a model - the author is a dependency or release bot."
