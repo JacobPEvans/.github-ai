@@ -7,8 +7,6 @@
 # Usage:
 #   e2e-test.sh issue-lifecycle <repo>   Create test issue and verify triage + resolver chain
 #   e2e-test.sh ci-fix <repo>            Create PR with lint error and verify ci-fix runs
-#   e2e-test.sh check-scheduled          Check most recent scheduled workflow runs across all repos
-#   e2e-test.sh check-all <repo>         Run issue-lifecycle + check-scheduled
 #   e2e-test.sh cleanup <repo>           Close test issues/PRs created by verification
 #
 # Environment variables:
@@ -213,44 +211,6 @@ cmd_ci_fix() {
   rm -rf "$tmpdir"
 }
 
-# Test E: Check scheduled workflows
-cmd_check_scheduled() {
-  local scheduled_workflows=(
-    "Best Practices Recommender"
-    "Code Simplifier"
-    "Next Steps"
-    "Issue Sweeper"
-    "Issue Hygiene"
-  )
-  local all_pass=true
-  for repo in $REPOS; do
-    info "Checking scheduled workflows in $repo..."
-    for wf in "${scheduled_workflows[@]}"; do
-      local result
-      result=$(gh run list --repo "$repo" --workflow "$wf" \
-        --limit 1 --json status,conclusion,createdAt,url 2>/dev/null || echo "[]")
-      local conclusion created url
-      conclusion=$(echo "$result" | python3 -c "import json,sys; d=json.load(sys.stdin); print(d[0].get('conclusion','') if d else 'no_runs')" 2>/dev/null || echo "no_runs")
-      created=$(echo "$result" | python3 -c "import json,sys; d=json.load(sys.stdin); print(d[0].get('createdAt','') if d else '')" 2>/dev/null || echo "")
-      url=$(echo "$result" | python3 -c "import json,sys; d=json.load(sys.stdin); print(d[0].get('url','') if d else '')" 2>/dev/null || echo "")
-
-      if [[ "$conclusion" == "no_runs" ]]; then
-        info "  $wf: no runs yet (scheduled only)"
-      elif [[ "$conclusion" == "failure" ]]; then
-        fail "  $wf: FAILED ($created) — $url"
-        all_pass=false
-      elif [[ -n "$conclusion" ]]; then
-        pass "  $wf: $conclusion ($created)"
-      else
-        info "  $wf: in progress or pending"
-      fi
-    done
-  done
-  if $all_pass; then
-    pass "All scheduled workflows: no failures found"
-  fi
-}
-
 # Cleanup test artifacts
 cmd_cleanup() {
   local repo=${1:-JacobPEvans/ansible-proxmox-apps}
@@ -273,22 +233,10 @@ cmd_cleanup() {
   info "Cleanup complete"
 }
 
-# Run all tests
-cmd_check_all() {
-  local repo=${1:-JacobPEvans/ansible-proxmox-apps}
-  cmd_issue_lifecycle "$repo"
-  cmd_check_scheduled
-  info "To complete Test C (Post-Merge): merge the PR manually and verify post-merge workflows"
-  info "To test CI Fix:"
-  echo "  $0 ci-fix JacobPEvans/terraform-proxmox"
-}
-
 # Main dispatch
 case "${1:-}" in
   issue-lifecycle) cmd_issue_lifecycle "${2:-}" ;;
   ci-fix)          cmd_ci_fix "${2:-}" ;;
-  check-scheduled) cmd_check_scheduled ;;
-  check-all)       cmd_check_all "${2:-}" ;;
   cleanup)         cmd_cleanup "${2:-}" ;;
   *)
     echo "Usage: $0 <command> [repo]"
@@ -296,8 +244,6 @@ case "${1:-}" in
     echo "Commands:"
     echo "  issue-lifecycle <repo>   Create test issue and verify triage + resolver chain"
     echo "  ci-fix <repo>            Create PR with lint error and verify ci-fix"
-    echo "  check-scheduled          Check most recent scheduled workflow runs"
-    echo "  check-all <repo>         Run issue-lifecycle + check-scheduled"
     echo "  cleanup <repo>           Close test issues/PRs"
     echo ""
     echo "Environment:"

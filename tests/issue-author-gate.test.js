@@ -216,22 +216,6 @@ test('issue-triage agent reads use the trusted issue reader', () => {
   expect(job.steps[agent].with.allowed_tools).not.toContain('Bash(gh search:*)');
 });
 
-const genericIssueSearchWorkflows = [
-  ['cc-code-simplifier.yml', 'simplify'],
-  ['cc-post-merge-docs-review.yml', 'post-merge-docs-review'],
-  ['cc-post-merge-tests.yml', 'post-merge-tests'],
-];
-
-for (const [filename, jobName] of genericIssueSearchWorkflows) {
-  test(`${filename} does not allow generic gh search`, () => {
-    const job = workflow(filename).jobs[jobName];
-    const agent = job.steps.find(step => step.name === 'Run AI agent');
-    const allowedTools = agent.with.allowed_tools.split(',');
-
-    expect(allowedTools.filter(tool => tool.startsWith('Bash(gh search'))).toEqual([]);
-  });
-}
-
 test('cc-dep-review only allows release-by-tag API reads', () => {
   const agent = workflow('cc-dep-review.yml').jobs.review.steps.find(step => step.name === 'Run AI agent');
   const allowedTools = agent.with.allowed_tools.split(',');
@@ -261,66 +245,6 @@ test('cc-issue-resolver skips issues and comments unless both authors are truste
   expect(JSON.stringify(parsed.jobs)).not.toContain('allowed_authors');
   expect(script).not.toContain('ALLOWED_AUTHORS');
 });
-
-const sweepWorkflows = [
-  ['issue-sweeper.yml', 'sweep'],
-  ['issue-hygiene.yml', 'hygiene'],
-];
-
-for (const [filename, jobName] of sweepWorkflows) {
-  test(`${filename} passes trusted issues to its agent and omits untrusted issue text`, () => {
-    const job = workflow(filename).jobs[jobName];
-    const prepare = stepIndex(job, 'Prepare trusted issue reader');
-    const agent = stepIndex(job, 'Run AI agent');
-    const checkout = job.steps.find(step => step.name === 'Checkout ai-workflows');
-    const { trusted, skipped } = filterTrustedIssues([
-      issueFixture(1, 'OWNER', 'trusted owner issue'),
-      issueFixture(2, 'MEMBER', 'trusted member issue'),
-      issueFixture(3, 'COLLABORATOR', 'trusted collaborator issue'),
-      issueFixture(4, 'CONTRIBUTOR', 'untrusted issue text'),
-    ]);
-
-    expect(prepare).toBeGreaterThanOrEqual(0);
-    expect(prepare).toBeLessThan(agent);
-    expect(job.steps[prepare].uses).toBe('./.ai-workflows/.github/actions/trusted-issue-reader');
-    expect(checkout.with['sparse-checkout']).toContain('.github/actions/trusted-issue-reader');
-    expect(job.permissions.issues).toBe('read');
-    expect(trusted.map(issue => issue.body)).toContain('trusted owner issue');
-    expect(trusted.map(issue => issue.body)).toContain('trusted member issue');
-    expect(trusted.map(issue => issue.body)).toContain('trusted collaborator issue');
-    expect(JSON.stringify(trusted)).not.toContain('untrusted issue text');
-    expect(skipped).toBe(1);
-  });
-}
-
-const additionalIssueReaders = [
-  ['issue-linker.yml', 'link-issues'],
-  ['best-practices.yml', 'best-practices'],
-  ['cc-next-steps.yml', 'analyze'],
-];
-
-for (const [filename, jobName] of additionalIssueReaders) {
-  test(`${filename} routes issue reads through the trusted reader`, () => {
-    const job = workflow(filename).jobs[jobName];
-    const prepare = stepIndex(job, 'Prepare trusted issue reader');
-    const agent = stepIndex(job, 'Run AI agent');
-    const checkout = job.steps.find(step => step.name === 'Checkout ai-workflows');
-    const allowedTools = job.steps.map(step => step.with?.allowed_tools || '').join(',');
-    const scripts = job.steps.map(step => [step.run, step.with?.script].filter(Boolean).join('\n')).join('\n');
-
-    expect(prepare).toBeGreaterThanOrEqual(0);
-    expect(prepare).toBeLessThan(agent);
-    expect(job.steps[prepare].uses).toBe('./.ai-workflows/.github/actions/trusted-issue-reader');
-    expect(checkout.with['sparse-checkout']).toContain('.github/actions/trusted-issue-reader');
-    expect(allowedTools).toContain('Bash(gh issue list:*)');
-    expect(allowedTools).toContain('Bash(gh issue view:*)');
-    expect(allowedTools).not.toContain('Bash(gh api');
-    expect(allowedTools).not.toContain('Bash(gh search issues:*)');
-    expect(allowedTools).not.toContain('Bash(gh search:*)');
-    expect(scripts).not.toMatch(/\bgh api\b/i);
-    expect(scripts).not.toMatch(/\bgh search issues\b/i);
-  });
-}
 
 test('trusted issue reads filter issue bodies and comment bodies before tool output', () => {
   const directory = mkdtempSync(join(tmpdir(), 'issue-author-gate-'));

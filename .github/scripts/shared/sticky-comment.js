@@ -4,7 +4,7 @@
 // "<!-- cc-dep-review"); MARKER_WRITE (default: MARKER_MATCH) is what gets
 // embedded in the new body, letting callers carry state in the marker (e.g. a
 // head SHA) while still matching on the stable prefix. No body file → Claude
-// declined → clean no-op, mirroring pr-from-file.js semantics.
+// declined → clean no-op.
 const fs = require('fs');
 
 module.exports = async ({ github, context, core }) => {

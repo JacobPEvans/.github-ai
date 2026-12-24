@@ -10,12 +10,6 @@
     "contents": "read",
     "pull-requests": "write"
   },
-  "best-practices.yml": {
-    "actions": "read",
-    "contents": "read",
-    "issues": "write",
-    "pull-requests": "read"
-  },
   "cc-ci-fix-oidc.yml": {
     "contents": "read",
     "id-token": "write"
@@ -23,11 +17,6 @@
   "cc-ci-fix.yml": {
     "contents": "read",
     "id-token": "write"
-  },
-  "cc-code-simplifier.yml": {
-    "actions": "read",
-    "contents": "write",
-    "pull-requests": "write"
   },
   "cc-conflict-fix.yml": {
     "contents": "read",
@@ -41,22 +30,6 @@
     "contents": "read",
     "issues": "write",
     "pull-requests": "read"
-  },
-  "cc-next-steps.yml": {
-    "actions": "read",
-    "contents": "write",
-    "issues": "write",
-    "pull-requests": "write"
-  },
-  "cc-post-merge-docs-review.yml": {
-    "actions": "write",
-    "contents": "write",
-    "pull-requests": "write"
-  },
-  "cc-post-merge-tests.yml": {
-    "actions": "write",
-    "contents": "write",
-    "pull-requests": "write"
   },
   "cc-pr-review-responder.yml": {
     "contents": "read",
@@ -72,21 +45,6 @@
     "pull-requests": "write"
   },
   "github-event-forwarder.yml": {},
-  "issue-hygiene.yml": {
-    "contents": "read",
-    "issues": "write",
-    "pull-requests": "read"
-  },
-  "issue-linker.yml": {
-    "contents": "read",
-    "issues": "write",
-    "pull-requests": "write"
-  },
-  "issue-sweeper.yml": {
-    "contents": "read",
-    "issues": "write",
-    "pull-requests": "read"
-  },
   "issue-triage.yml": {
     "contents": "read",
     "issues": "read"
@@ -104,11 +62,6 @@
     "pull-requests": "write"
   },
   "policy-gate.yml": {},
-  "post-merge-docs-review.yml": {
-    "actions": "read",
-    "contents": "write",
-    "pull-requests": "write"
-  },
   "pr-agent.yml": {
     "contents": "read",
     "pull-requests": "write"
@@ -133,22 +86,11 @@
     "contents": "read",
     "pull-requests": "read"
   },
-  "suite-all.yml": {
-    "actions": "read",
-    "checks": "read",
-    "contents": "write",
-    "issues": "write",
-    "pull-requests": "write"
-  },
   "suite-ci.yml": {
     "actions": "read",
     "contents": "write",
     "id-token": "write",
     "issues": "write",
-    "pull-requests": "write"
-  },
-  "suite-post-merge.yml": {
-    "contents": "write",
     "pull-requests": "write"
   },
   "thread-triage.yml": {

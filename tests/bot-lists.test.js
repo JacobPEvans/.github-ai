@@ -1,7 +1,7 @@
 const { expect, test } = require('bun:test');
 const { readFileSync } = require('fs');
 const { join } = require('path');
-const { automationBots, dependencyBots, RELEASE_BOT, noModelBots } = require('../.github/scripts/shared/constants.js');
+const { dependencyBots, RELEASE_BOT, noModelBots } = require('../.github/scripts/shared/constants.js');
 
 // Workflow conditions and input defaults cannot import shared/constants.js, so
 // they repeat bot logins; these tests keep every copy equal to the constants.
@@ -12,11 +12,6 @@ test('AI Review job conditions name exactly the no-model bots', () => {
   const jobs = workflow('ai-review.yml').jobs;
   expect(logins(jobs['dependency-bot'].if)).toEqual([...noModelBots].sort());
   expect(logins(jobs['pr-agent'].if)).toEqual([...noModelBots].sort());
-});
-
-test('issue-linker skips exactly the automation bots', () => {
-  const linker = Object.values(workflow('issue-linker.yml').jobs).map((job) => job.if).join(' ');
-  expect(logins(linker)).toEqual([...automationBots].sort());
 });
 
 test('workflow input defaults match the shared bot constants', () => {

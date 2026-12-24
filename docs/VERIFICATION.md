@@ -76,34 +76,6 @@ and merge state CLEAN or UNSTABLE. If UNSTABLE and only **AI Moderator / conclus
 
 ---
 
-## Test C: Post-Merge Chain
-
-Tests: **post-merge-docs-review**, **post-merge-tests**
-
-**Precondition**: Test A/B PR exists and is approved.
-
-**Trigger**:
-
-```bash
-PR=$(gh pr list --repo JacobPEvans/ansible-proxmox-apps --state open --json number -q '.[0].number')
-gh pr merge $PR --repo JacobPEvans/ansible-proxmox-apps --squash
-```
-
-**Expected**: `push: branches: [main]` triggers the `dispatch` job in both post-merge callers → re-triggers as `workflow_dispatch` → runs the reusable workflow
-
-**Verify**:
-
-```bash
-# Check dispatch runs (event_name=push) — should show "dispatch" job succeeded:
-gh run list --repo JacobPEvans/ansible-proxmox-apps --workflow "cc-Post-Merge Docs Review" --limit 2 --json status,conclusion,event,url
-gh run list --repo JacobPEvans/ansible-proxmox-apps --workflow "cc-Post-Merge Tests" --limit 2 --json status,conclusion,event,url
-```
-
-**Pass condition**: Two runs each — a `push`-triggered dispatch run (success) and a `workflow_dispatch` review run.
-The review run may skip via gate job (no test infra / no doc changes) — that is valid.
-
----
-
 ## Test D: CI Fix
 
 Tests: **ci-fix**
@@ -151,44 +123,11 @@ gh api -X DELETE repos/JacobPEvans/terraform-proxmox/git/refs/heads/test/ci-fix-
 
 ---
 
-## Test E: Scheduled Workflows
-
-These fire on cron — verify by checking the most recent run after deployment.
-
-| Workflow | Schedule | Check Command |
-| ---------- | ---------- | --------------- |
-| Best Practices Recommender | Wed 3am UTC | `gh run list --workflow "Best Practices Recommender"` |
-| cc-Code Simplifier | Daily 4am UTC | `gh run list --workflow "cc-Code Simplifier"` |
-| cc-Next Steps | Daily 5am UTC | `gh run list --workflow "cc-Next Steps"` |
-| Issue Sweeper | Mon 6am UTC | `gh run list --workflow "Issue Sweeper"` |
-| Issue Hygiene | Mon 7am UTC | `gh run list --workflow "Issue Hygiene"` |
-
-Run across each consumer repo:
-
-```bash
-for REPO in JacobPEvans/nix JacobPEvans/terraform-proxmox JacobPEvans/ansible-proxmox-apps; do
-  for WF in "Best Practices Recommender" "cc-Code Simplifier" "cc-Next Steps" "Issue Sweeper" "Issue Hygiene"; do
-    echo "=== $REPO / $WF ==="
-    gh run list --repo "$REPO" --workflow "$WF" --limit 1 \
-      --json status,conclusion,createdAt,url 2>/dev/null || echo "Not found"
-  done
-done
-```
-
-**Pass condition**: `conclusion != "failure"`. Any result other than "failure" confirms the migration worked
-(the old failure mode was "Invalid API key" at 0 tokens — ANY different result is a win).
-
----
-
 ## Summary
 
 | Test | Workflows | Pass Condition |
 | ------ | ----------- | ---------------- |
 | A: Issue Lifecycle | issue-triage, issue-resolver | Labels applied, PR created |
-| C: Post-Merge | post-merge-docs-review, post-merge-tests | Runs triggered (gate jobs execute) |
 | D: CI Fix | ci-fix | Run triggered, fix attempted |
-| E: Scheduled (next run) | best-practices, code-simplifier, next-steps, issue-sweeper, issue-hygiene | conclusion != failure |
-
-**Total**: 10 of 13 workflows verified via real triggers.
 
 ---
