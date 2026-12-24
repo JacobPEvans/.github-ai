@@ -84,6 +84,11 @@ if [ -z "${tools// /}" ]; then
   exit 1
 fi
 
+if [ "${VERDICT:-false}" = "true" ] && [ "${RUN_REVIEW:-false}" != "true" ]; then
+  echo "::error::A verdict needs the review tool: enable review."
+  exit 1
+fi
+
 log="$(mktemp)"
 container="pr-agent-$$-$RANDOM"
 trap 'rm -f "$env_file" "$log"; [ "${keep[0]}" != --name ] || docker rm -f "$container" >/dev/null 2>&1 || true' EXIT

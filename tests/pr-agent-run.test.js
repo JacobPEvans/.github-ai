@@ -189,7 +189,7 @@ test('run.sh passes when PR-Agent reviewed', () => {
 });
 
 // Verdict mode with a stand-in docker whose container holds `review`; it copies the env file it was handed to ENV_COPY.
-function runVerdict({ verdict, review }) {
+function runVerdict({ verdict, review, runReview = true }) {
   const dir = mkdtempSync(join(tmpdir(), 'pr-agent-run-'));
   const envCopy = join(dir, 'env-copy');
   try {
@@ -213,13 +213,18 @@ esac
         MAX_TOKENS: '32000',
         RUBRIC_FILE: rubricFile,
         PR_URL: 'https://github.com/o/r/pull/1',
-        RUN_REVIEW: 'true',
+        RUN_REVIEW: String(runReview),
+        RUN_IMPROVE: String(!runReview),
         ENV_COPY: envCopy,
         REVIEW: review ? JSON.stringify({ review }) : '',
         ...(verdict ? { VERDICT: 'true' } : {}),
       },
     });
-    return { exitCode: result.exitCode, stdout: result.stdout.toString(), envFile: readFileSync(envCopy, 'utf8') };
+    return {
+      exitCode: result.exitCode,
+      stdout: result.stdout.toString(),
+      envFile: existsSync(envCopy) ? readFileSync(envCopy, 'utf8') : '',
+    };
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
@@ -247,6 +252,13 @@ test.each([
   const run = runVerdict({ verdict: true, review });
   expect(run.exitCode).toBe(exitCode);
   expect(run.stdout).toContain(text);
+});
+
+test('verdict mode without the review tool fails before anything runs', () => {
+  const run = runVerdict({ verdict: true, runReview: false });
+  expect(run.exitCode).toBe(1);
+  expect(run.stdout).toContain('needs the review tool');
+  expect(run.envFile).toBe('');
 });
 
 // run.sh with RESULT_FILE and a stand-in `docker` whose container holds a review with `findings` findings.
