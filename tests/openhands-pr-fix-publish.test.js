@@ -103,6 +103,13 @@ test('a branch that moved on GitHub is left alone', () => {
   expect(git(env.REMOTE, 'log', '-1', '--format=%s', 'fix/x')).toBe('feat: c');
 });
 
+test('without a new commit it reports that nothing was published', () => {
+  const run = publish();
+
+  expect(run.status).toBe(1);
+  expect(run.stderr).toContain('Nothing to publish');
+});
+
 test('the run facts name the publish command with the branch as one shell word', () => {
   const scripts = join(dir, '.ai-workflows/.github/scripts');
   mkdirSync(scripts, { recursive: true });
