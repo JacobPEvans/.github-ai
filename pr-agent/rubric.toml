@@ -54,6 +54,12 @@ Estate rules — request changes on any violation, citing the hunk:
 - No lint/check bypasses: flag new ignore/exclude/disable entries, `# noqa`,
   `shellcheck disable`, `nolint`-style suppressions, raised thresholds, or
   skipped checks. Fix the underlying problem instead of silencing it.
+- Time limits: flag every raised or removed limit on a run (`timeout-minutes`,
+  a task rail such as `rail_sec`, a `timeout` argument, a scheduler or job
+  limit), every new limit above 15 minutes, and every edit that weakens a test
+  enforcing such a limit or adds a name to its exceptions. A run that hits its
+  limit has a slow or hung step, and the change must fix that step instead.
+  "Needs more time" or "was cut" is no justification. Lowering a limit is fine.
 - Public disclosure: flag internal hostnames, IPs, ports, or private topology;
   a real-value-to-placeholder scrub mapping written out in the PR text; and
   "why"/roadmap narrative in committed text. Flag the name of any of the
