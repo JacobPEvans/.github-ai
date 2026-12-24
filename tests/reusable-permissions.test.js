@@ -46,6 +46,7 @@ const OIDC_REUSABLES = {
   'cc-conflict-fix.yml': ['fix'],
   'cc-pr-review-responder.yml': ['respond'],
   'openhands-pr-fix.yml': ['openhands-pr-fix'],
+  'pr-reconcile-oidc.yml': ['reconcile'],
 };
 
 const OIDC_WORKFLOW_PERMISSIONS = {};

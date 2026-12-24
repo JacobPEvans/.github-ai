@@ -113,6 +113,11 @@
     "contents": "read",
     "pull-requests": "write"
   },
+  "pr-reconcile-oidc.yml": {
+    "contents": "read",
+    "id-token": "write",
+    "statuses": "write"
+  },
   "pr-reconcile.yml": {
     "contents": "read"
   },

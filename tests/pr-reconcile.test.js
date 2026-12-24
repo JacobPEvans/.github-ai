@@ -177,7 +177,6 @@ describe('reconcile', () => {
     const steps = workflow.jobs.reconcile.steps;
     const step = (name) => steps.find((s) => s.name === name);
     const permissions = "const permissions = { contents: 'write', pull_requests: 'write', statuses: 'write' };";
-    const example = readFileSync('examples/pr-reconcile-caller.yml', 'utf8');
 
     expect(call.secrets.GH_APP_CLAUDE_BOT_PRIVATE_KEY.required).toBe(false);
     expect(call.secrets.OPENBAO_ADDR.required).toBe(false);
@@ -190,12 +189,29 @@ describe('reconcile', () => {
     expect(step('Mint repository token').with.script).toContain(permissions);
     // Single-repository reconcile never dispatches or reruns workflows, so it gets no actions or checks scope.
     expect(step('Mint repository token').with.script).not.toMatch(/actions:|checks:|issues:|workflows:/);
-    expect(example).toContain('uses: JacobPEvans/.github-ai/.github/workflows/pr-reconcile.yml@v2\n');
     expect(step('Mint repository token').with.script).toContain('org_name: context.repo.owner, repositories, permissions');
     expect(step('Mint repository token').with.script).toContain('core.setSecret(token);');
     for (const name of ['Log in to OpenBao', 'Mint repository token']) expect(step(name).if).toBe("steps.bao.outputs.addr != ''");
     expect(step('Mint App token').if).toBe("steps.bao.outputs.addr == ''");
     expect(step('Reconcile').with['github-token']).toBe('${{ steps.bao-token.outputs.token || steps.app-token.outputs.token }}');
+  });
+
+  it('writes as the OpenHands App, sets statuses with the job token, and the example caller grants what it needs', () => {
+    const { jobs, on } = Bun.YAML.parse(readFileSync('.github/workflows/pr-reconcile-oidc.yml', 'utf8'));
+    const example = Bun.YAML.parse(readFileSync('examples/pr-reconcile-caller.yml', 'utf8')).jobs.reconcile;
+    const step = (name) => jobs.reconcile.steps.find((s) => s.name === name);
+
+    expect(step('Read the GitHub token from OpenBao').with.secrets.trim())
+      .toBe('github-openhands/token/${{ steps.oidc-role.outputs.role }} token | GITHUB_TOKEN ;');
+    expect(step('Reconcile').with).toMatchObject({
+      'github-token': '${{ steps.oidc-token.outputs.GITHUB_TOKEN }}',
+      'status-token': '${{ github.token }}',
+      conflict_output: '${{ inputs.conflict_fix }}',
+    });
+    expect(example.uses).toBe('JacobPEvans/.github-ai/.github/workflows/pr-reconcile-oidc.yml@v4');
+    expect(example.permissions).toEqual(jobs.reconcile.permissions);
+    expect(Object.keys(example.secrets)).toEqual(Object.keys(on.workflow_call.secrets));
+    expect(Object.keys(example.with).filter((name) => !(name in on.workflow_call.inputs))).toEqual([]);
   });
 
   it('calls update-branch at the observed head and records the action once', async () => {
@@ -1090,6 +1106,21 @@ describe('conflict fix', () => {
     expect(workflow).toContain("      conflict_prs: ${{ steps.reconcile.outputs.conflict_prs || '[]' }}\n");
     expect(action).toContain('        CONFLICT_OUTPUT: ${{ inputs.conflict_output }}\n');
     expect(action).toContain('    value: ${{ steps.reconcile.outputs.conflict_prs }}\n');
+  });
+
+  it('reads and writes every commit status with the status client and everything else with the main one', async () => {
+    process.env.CONFLICT_OUTPUT = 'true';
+    const gh = conflictGithub(dirty());
+    const statusGithub = conflictGithub(dirty());
+    const [event] = await run({ github: gh, statusGithub, context: createMockContext(), core });
+    expect(event.conflict.outcome).toBe('conflict-queued');
+    expect(statusGithub.rest.repos.getCombinedStatusForRef).toHaveBeenCalledTimes(1);
+    expect(statusGithub.rest.repos.createCommitStatus.mock.calls.map((c) => c[0].context))
+      .toEqual(['merge-hold', 'pr-reconcile', 'pr-reconcile-conflict']);
+    expect(statusGithub.rest.issues.addLabels).not.toHaveBeenCalled();
+    expect(gh.rest.issues.addLabels).toHaveBeenCalled();
+    expect(gh.rest.repos.getCombinedStatusForRef).not.toHaveBeenCalled();
+    expect(gh.rest.repos.createCommitStatus).not.toHaveBeenCalled();
   });
 
   it('keeps the action record and the conflict record in separate status contexts', async () => {

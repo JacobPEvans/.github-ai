@@ -4,6 +4,10 @@ inputs:
   github-token:
     description: Token limited to actions, checks (read), contents, pull requests, issues and statuses.
     required: true
+  status-token:
+    description: Token that reads and writes the commit statuses (empty = github-token).
+    required: false
+    default: ""
   pr_number:
     description: One pull request in the calling repository.
     required: false
@@ -56,6 +60,7 @@ runs:
       uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9
       env:
         ACTION_PATH: ${{ github.action_path }}
+        STATUS_TOKEN: ${{ inputs.status-token }}
         PR_NUMBER: ${{ inputs.pr_number }}
         BASE_REF: ${{ inputs.base_ref }}
         SWEEP_OWNER: ${{ inputs.sweep_owner }}
@@ -71,4 +76,5 @@ runs:
         script: |
           const path = require('path');
           const run = require(path.join(process.env.ACTION_PATH, '../../scripts/pr-reconcile/reconcile.js'));
-          await run({ github, context, core });
+          const statusGithub = process.env.STATUS_TOKEN ? getOctokit(process.env.STATUS_TOKEN) : github;
+          await run({ github, statusGithub, context, core });

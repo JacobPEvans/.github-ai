@@ -1,0 +1,98 @@
+# PR Reconcile (OIDC)
+#
+# Reusable workflow that keeps the open pull requests on one base branch of the
+# calling repository mergeable without a model. It does the same work as
+# pr-reconcile.yml in base_ref mode and passes no App key.
+#
+# Accounts: branches, labels and pull requests are written as the GitHub App
+# jacobpevans-openhands, with a token for the calling repository that the job reads
+# from OpenBao through GitHub OIDC. Commit statuses are written with the job's own
+# GITHUB_TOKEN. The caller grants exactly the permissions of the job below.
+#
+# conflict_fix: true queues each eligible conflicted pull request (one per head commit)
+# in the conflict_prs output; the caller runs cc-conflict-fix.yml as a matrix job over it.
+# Example: examples/pr-reconcile-caller.yml.
+
+name: PR Reconcile (OIDC)
+
+on:
+  workflow_call:
+    inputs:
+      base_ref:
+        description: Reconcile every open pull request on this base branch
+        type: string
+        required: true
+      conflict_fix:
+        description: Queue eligible conflicted pull requests in the conflict_prs output
+        type: boolean
+        default: false
+    outputs:
+      conflict_prs:
+        description: JSON array of the pull request numbers queued for a conflict fix ('[]' when none)
+        value: ${{ jobs.reconcile.outputs.conflict_prs }}
+    secrets:
+      OPENBAO_ADDR:
+        required: true
+
+permissions: {}
+
+concurrency:
+  group: pr-reconcile-${{ github.repository }}-${{ inputs.base_ref }}
+  cancel-in-progress: false
+
+jobs:
+  reconcile:
+    name: Reconcile
+    runs-on: review
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      id-token: write
+      statuses: write
+    outputs:
+      conflict_prs: ${{ steps.reconcile.outputs.conflict_prs || '[]' }}
+    steps:
+      - name: Checkout reconcile script
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          repository: JacobPEvans/.github-ai
+          ref: ${{ job.workflow_sha }}
+          sparse-checkout: |
+            .github/actions/pr-reconcile-run
+            .github/scripts/openhands-pr-fix
+            .github/scripts/pr-reconcile
+          sparse-checkout-cone-mode: false
+          path: .ai-workflows
+          persist-credentials: false
+
+      - name: Find the OpenBao GitHub-token role
+        id: oidc-role
+        env:
+          OWNER: ${{ github.repository_owner }}
+          NAME: ${{ github.event.repository.name }}
+          ADDR: ${{ secrets.OPENBAO_ADDR }}
+        run: bash .ai-workflows/.github/scripts/openhands-pr-fix/resolve-oidc-role.sh
+
+      - name: Read the GitHub token from OpenBao
+        id: oidc-token
+        uses: hashicorp/vault-action@892a26828f195e65540a40b4768ae4571f51ebfc # v4.0.0
+        with:
+          url: ${{ steps.oidc-role.outputs.addr }}
+          method: jwt
+          path: github-actions
+          role: ${{ steps.oidc-role.outputs.role }}
+          jwtGithubAudience: https://github.com/${{ github.repository_owner }}
+          exportEnv: false
+          exportToken: false
+          secrets: |
+            github-openhands/token/${{ steps.oidc-role.outputs.role }} token | GITHUB_TOKEN ;
+
+      - name: Reconcile
+        id: reconcile
+        uses: ./.ai-workflows/.github/actions/pr-reconcile-run
+        with:
+          github-token: ${{ steps.oidc-token.outputs.GITHUB_TOKEN }}
+          status-token: ${{ github.token }}
+          base_ref: ${{ inputs.base_ref }}
+          conflict_output: ${{ inputs.conflict_fix }}
+          fixer_version: ${{ job.workflow_sha }}

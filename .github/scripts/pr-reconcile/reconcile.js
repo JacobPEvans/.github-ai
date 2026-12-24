@@ -256,7 +256,7 @@ async function mergeBaseFirst(github, owner, repo, pr, check) {
 // Re-runs the failed jobs of every workflow run behind the checks to re-run, while the head has fewer than RERUN_MAX
 // recorded re-runs.
 // The combined status holds only the latest status per context, so the count lives in its description: 'rerun N: ...'.
-async function rerunFirst(github, owner, repo, pr, broken, statuses, down) {
+async function rerunFirst(github, owner, repo, pr, broken, statuses, down, statusGithub) {
   const last = statuses.find((status) => status.context === RERUN_CONTEXT);
   const done = Number(/^rerun (\d+):/.exec(last?.description || '')?.[1] || 0);
   if (done >= RERUN_MAX) return null;
@@ -267,7 +267,7 @@ async function rerunFirst(github, owner, repo, pr, broken, statuses, down) {
     await github.rest.actions.reRunWorkflowFailedJobs({ owner, repo, run_id: Number(id) });
   }
   const { name } = again[0];
-  await github.rest.repos.createCommitStatus({
+  await statusGithub.rest.repos.createCommitStatus({
     owner, repo, sha: pr.head.sha, state: 'success', context: RERUN_CONTEXT, description: `rerun ${done + 1}: ${name}`.slice(0, 140),
   });
   return { outcome: 'rerun', check: name };
@@ -281,7 +281,7 @@ async function stoppedBeforeVerdict(github, owner, repo, check) {
   return !(data.steps || []).some((step) => step.conclusion === 'failure' && VERDICT_STEP.test(step.name));
 }
 
-async function startCiFix(github, owner, repo, pr, settings, statuses = []) {
+async function startCiFix(github, owner, repo, pr, settings, statuses, statusGithub) {
   const runs = await github.paginate(github.rest.checks.listForRef, { owner, repo, ref: pr.head.sha, per_page: 100 });
   // A run with a conclusion is finished even when its status never left in_progress.
   if (runs.some((check) => check.status !== 'completed' && !check.conclusion)) return { outcome: 'ci-pending' };
@@ -294,7 +294,7 @@ async function startCiFix(github, owner, repo, pr, settings, statuses = []) {
     .sort(byName);
   const down = new Set();
   for (const check of broken) if (await stoppedBeforeVerdict(github, owner, repo, check)) down.add(check);
-  const rerun = await rerunFirst(github, owner, repo, pr, broken, statuses, down);
+  const rerun = await rerunFirst(github, owner, repo, pr, broken, statuses, down, statusGithub);
   if (rerun) return rerun;
   const failures = broken.filter((check) => check.conclusion === 'failure' && !down.has(check));
   for (const check of failures) {
@@ -329,7 +329,7 @@ async function recordConflict(github, owner, repo, sha, outcome) {
 }
 
 // One conflict-fix decision for a pull request the reconcile labelled as conflicted. Returns { outcome, reason }.
-async function startConflictFix(github, owner, repo, pr, settings, statuses, now = Date.now()) {
+async function startConflictFix(github, owner, repo, pr, settings, statuses, statusGithub, now = Date.now()) {
   const labels = (pr.labels || []).map((label) => label.name);
   // The combined status holds only the latest status per context, so the attempt count lives in its description:
   // 'conflict-queued N' or 'conflict-dispatched N' (no N counts as 1), then the fixer version. Any other record is
@@ -345,7 +345,7 @@ async function startConflictFix(github, owner, repo, pr, settings, statuses, now
   if (labels.includes(LEAD_LABEL)) return { outcome: 'conflict-skip', reason: 'needs-lead' };
   if (pr.head.ref.endsWith('-v2') || V2_BODY.test(pr.body || '')) {
     await github.rest.issues.addLabels({ owner, repo, issue_number: pr.number, labels: [LEAD_LABEL] });
-    await recordConflict(github, owner, repo, pr.head.sha, 'conflict-lead');
+    await recordConflict(statusGithub, owner, repo, pr.head.sha, 'conflict-lead');
     return { outcome: 'conflict-lead', reason: 'a v2 conflicted again' };
   }
   if (await touchesWorkflows(github, owner, repo, pr.number)) return { outcome: 'conflict-skip', reason: 'CI paths' };
@@ -359,7 +359,7 @@ async function startConflictFix(github, owner, repo, pr, settings, statuses, now
     if (error.status !== 404) throw error;
   }
   if (settings.output) {
-    await recordConflict(github, owner, repo, pr.head.sha, `conflict-queued ${done + 1}${fixerTag()}`);
+    await recordConflict(statusGithub, owner, repo, pr.head.sha, `conflict-queued ${done + 1}${fixerTag()}`);
     return { outcome: 'conflict-queued', reason: 'conflict_prs output' };
   }
   try {
@@ -376,7 +376,7 @@ async function startConflictFix(github, owner, repo, pr, settings, statuses, now
     const outcome = error.status === 404 ? 'conflict-no-caller' : 'conflict-no-input';
     return { outcome, reason: `HTTP ${error.status}; retried next sweep` };
   }
-  await recordConflict(github, owner, repo, pr.head.sha, `conflict-dispatched ${done + 1}${fixerTag()}`);
+  await recordConflict(statusGithub, owner, repo, pr.head.sha, `conflict-dispatched ${done + 1}${fixerTag()}`);
   return { outcome: 'conflict-dispatched', reason: settings.workflow };
 }
 
@@ -402,7 +402,7 @@ async function gateRefresh(github, owner, repo, pr) {
   }
 }
 
-async function reconcile({ github, core, owner, repo, number, ciFix, merge = false }) {
+async function reconcile({ github, statusGithub = github, core, owner, repo, number, ciFix, merge = false }) {
   const pr = await getPr(github, owner, repo, number);
   const decision = classify(pr);
   let outcome = 'noop';
@@ -411,8 +411,8 @@ async function reconcile({ github, core, owner, repo, number, ciFix, merge = fal
   let action = decision.action;
   let check;
   if (!['closed', 'fork'].includes(decision.state)) {
-    statuses = await headStatuses(github, owner, repo, pr.head.sha);
-    held = await setHold(github, owner, repo, pr, statuses);
+    statuses = await headStatuses(statusGithub, owner, repo, pr.head.sha);
+    held = await setHold(statusGithub, owner, repo, pr, statuses);
   }
   if (decision.action === 'retry') {
     outcome = 'still-unknown';
@@ -423,7 +423,7 @@ async function reconcile({ github, core, owner, repo, number, ciFix, merge = fal
       try {
         outcome = await act(github, owner, repo, pr, decision);
         // A body-only edit (a Renovate rebase box added later) keeps the head, so only record real actions.
-        if (outcome !== 'no-rebase-box') await record(github, owner, repo, pr.head.sha, decision.action);
+        if (outcome !== 'no-rebase-box') await record(statusGithub, owner, repo, pr.head.sha, decision.action);
       } catch (error) {
         outcome = `error:${error.status || 'unknown'}`;
       }
@@ -435,12 +435,12 @@ async function reconcile({ github, core, owner, repo, number, ciFix, merge = fal
       outcome = 'already-done';
     } else {
       try {
-        const fix = await startCiFix(github, owner, repo, pr, ciFix, statuses);
+        const fix = await startCiFix(github, owner, repo, pr, ciFix, statuses, statusGithub);
         outcome = fix.outcome;
         check = fix.check;
         // A missing caller workflow is final, so it is recorded like a taken action and not retried every sweep.
         if (['ci-fix-dispatched', 'ci-fix-no-caller', 'base-merged'].includes(outcome)) {
-          await record(github, owner, repo, pr.head.sha, `ci-fix${fixerTag()}`);
+          await record(statusGithub, owner, repo, pr.head.sha, `ci-fix${fixerTag()}`);
         }
       } catch (error) {
         outcome = `error:${error.status || 'unknown'}`;
@@ -450,7 +450,7 @@ async function reconcile({ github, core, owner, repo, number, ciFix, merge = fal
   let conflict;
   if ((ciFix.workflow || ciFix.output) && decision.action === 'label-conflict' && !held) {
     try {
-      conflict = await startConflictFix(github, owner, repo, pr, ciFix, statuses);
+      conflict = await startConflictFix(github, owner, repo, pr, ciFix, statuses, statusGithub);
     } catch (error) {
       conflict = { outcome: `conflict-error:${error.status || 'unknown'}`, reason: 'api' };
     }
@@ -515,8 +515,9 @@ async function targets({ github, context, core, sweepOwner }) {
   return [];
 }
 
-// sweepOwner is an argument, so one job can sweep several owners at once.
-module.exports = async function run({ github, context, core, sweepOwner = process.env.SWEEP_OWNER }) {
+// sweepOwner is an argument, so one job can sweep several owners at once. statusGithub reads and writes the commit
+// statuses, for a caller whose main token has no such permission.
+module.exports = async function run({ github, context, core, sweepOwner = process.env.SWEEP_OWNER, statusGithub = github }) {
   const events = [];
   const resolver = process.env.RESOLVER_REPO || '';
   if (resolver && !/^[A-Za-z0-9-]+\/[A-Za-z0-9._-]+$/.test(resolver)) throw new Error(`invalid RESOLVER_REPO: ${resolver}`);
@@ -543,7 +544,7 @@ module.exports = async function run({ github, context, core, sweepOwner = proces
       return;
     }
     try {
-      events.push(await reconcile({ github, core, ...target, ciFix, merge }));
+      events.push(await reconcile({ github, statusGithub, core, ...target, ciFix, merge }));
     } catch (error) {
       // One PR that vanished or failed to read must not stop the rest of the sweep.
       const event = {

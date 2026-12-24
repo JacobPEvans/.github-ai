@@ -12,7 +12,8 @@
 #   - var CI_FIX_CI_STRUCTURE  which checks CI runs and how to run them locally
 #
 # Secrets (repository or organization): LLM_ROUTER_BASE_URL, LLM_ROUTER_API_KEY,
-# OPENBAO_ADDR. The reconcile job mints its token through the store's OIDC role.
+# OPENBAO_ADDR. The reconcile job writes as the GitHub App jacobpevans-openhands, with a
+# token it reads from OpenBao, and writes commit statuses with its own GITHUB_TOKEN.
 
 name: PR Reconcile
 
@@ -27,14 +28,14 @@ jobs:
     permissions:
       contents: read
       id-token: write
+      statuses: write
     # The store's OIDC role accepts this workflow only at a release tag or main, never a commit SHA.
-    uses: JacobPEvans/.github-ai/.github/workflows/pr-reconcile.yml@v2
+    uses: JacobPEvans/.github-ai/.github/workflows/pr-reconcile-oidc.yml@v4
     secrets:
       OPENBAO_ADDR: ${{ secrets.OPENBAO_ADDR }}
     with:
       base_ref: ${{ github.ref_name }}
       conflict_fix: true
-      runner_label: review
 
   conflict-fix:
     needs: reconcile
