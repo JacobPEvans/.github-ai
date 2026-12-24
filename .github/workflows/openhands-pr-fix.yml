@@ -55,13 +55,13 @@ jobs:
           exportEnv: false
           exportToken: false
           secrets: |
-            github/token/${{ steps.oidc-role.outputs.role }} token | GITHUB_TOKEN ;
+            github-openhands/token/${{ steps.oidc-role.outputs.role }} token | GITHUB_TOKEN ;
       - name: Name the account when it has no token
         if: failure() && steps.oidc-token.outcome == 'failure'
         env:
           REPOSITORY: ${{ steps.target.outputs.repository }}
         run: |
-          echo "::error::No token for $REPOSITORY. This job writes only as the GitHub App jacobpevans-openhands; check that it is installed there."
+          echo "::error::No token for $REPOSITORY. This job writes only as the GitHub App jacobpevans-openhands; the App or its role for this repository is missing."
           exit 1
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
@@ -141,7 +141,7 @@ jobs:
           exportEnv: false
           exportToken: false
           secrets: |
-            github/token/${{ steps.oidc-role.outputs.role }} token | GITHUB_TOKEN ;
+            github-openhands/token/${{ steps.oidc-role.outputs.role }} token | GITHUB_TOKEN ;
       - if: always() && steps.precheck.outputs.run_agent == 'true'
         env:
           GH_TOKEN: ${{ steps.oidc-token-final.outputs.GITHUB_TOKEN }}

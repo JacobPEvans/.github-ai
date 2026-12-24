@@ -134,7 +134,7 @@ test('the PR fixer writes only with the token of its OpenBao role', () => {
     exportEnv: false,
     exportToken: false,
   });
-  expect(oidcToken.with.secrets.trim()).toBe('github/token/${{ steps.oidc-role.outputs.role }} token | GITHUB_TOKEN ;');
+  expect(oidcToken.with.secrets.trim()).toBe('github-openhands/token/${{ steps.oidc-role.outputs.role }} token | GITHUB_TOKEN ;');
 
   const tokens = job.steps.flatMap((step) => [step.env?.GH_TOKEN, step.with?.token]).filter(Boolean);
   expect(new Set(tokens)).toEqual(new Set([
