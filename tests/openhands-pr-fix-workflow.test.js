@@ -28,7 +28,7 @@ test('reusable trigger and inputs are fixed', () => {
 test('the target repository is resolved and validated before credentials', () => {
   const target = job.steps.find((step) => step.id === 'target');
   expect(target.id).toBe('target');
-  expect(job.steps.indexOf(target)).toBeLessThan(job.steps.findIndex((step) => step.id === 'app-token'));
+  expect(job.steps.indexOf(target)).toBeLessThan(job.steps.findIndex((step) => step.id === 'oidc-token'));
   expect(target.env).toEqual({ TARGET: '${{ inputs.repository || github.repository }}' });
   const text = stepText(target);
   expect(text).toContain('if [[ ! "$TARGET" =~ ^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$ ]]; then');
@@ -104,32 +104,15 @@ test('fixer scripts are checked out inside the workspace before and after target
   }
 });
 
-test('the calling-repository token is scoped before credential-dependent run steps', () => {
-  const token = job.steps.find((step) => step.id === 'app-token');
-  const finalToken = job.steps.find((step) => step.id === 'app-token-final');
-  expect(token.uses.split('@')).toEqual([
-    'actions/create-github-app-token',
-    expect.stringMatching(/^[0-9a-f]{40}$/),
-  ]);
-  for (const appToken of [token, finalToken]) {
-    expect(appToken.with.owner).toBe('${{ steps.target.outputs.owner }}');
-    expect(appToken.with.repositories).toBe('${{ steps.target.outputs.name }}');
-  }
-  expect(job.steps.findIndex((step) => step.run && step.id !== 'target')).toBeGreaterThan(job.steps.indexOf(token));
-});
-
-test('uses the App token or the OpenBao OIDC token for the PR fixer', () => {
+test('the PR fixer writes only with the token of its OpenBao role', () => {
   expect(trigger.workflow_call.secrets.OPENBAO_ADDR).toEqual({ required: false });
   expect(job.permissions).toEqual({ contents: 'read', 'id-token': 'write' });
-  expect(job.env).toEqual({ APP_KEY_CONFIGURED: "${{ secrets.GH_APP_CLAUDE_BOT_PRIVATE_KEY != '' }}" });
+  expect(JSON.stringify(workflow)).not.toMatch(/GH_APP_|create-github-app-token/);
 
-  const appToken = job.steps.find((step) => step.id === 'app-token');
   const oidcRole = job.steps.find((step) => step.id === 'oidc-role');
   const oidcToken = job.steps.find((step) => step.id === 'oidc-token');
-  expect([appToken.id, oidcRole.id, oidcToken.id]).toEqual(['app-token', 'oidc-role', 'oidc-token']);
-  expect(appToken.if).toBe("env.APP_KEY_CONFIGURED == 'true'");
-  expect(oidcRole.if).toBe("env.APP_KEY_CONFIGURED != 'true'");
-  expect(oidcToken.if).toBe("env.APP_KEY_CONFIGURED != 'true'");
+  expect(oidcRole.if).toBeUndefined();
+  expect(oidcToken.if).toBeUndefined();
 
   expect(oidcRole.env).toEqual({
     OWNER: '${{ steps.target.outputs.owner }}',
@@ -153,44 +136,28 @@ test('uses the App token or the OpenBao OIDC token for the PR fixer', () => {
   });
   expect(oidcToken.with.secrets.trim()).toBe('github/token/${{ steps.oidc-role.outputs.role }} token | GITHUB_TOKEN ;');
 
-  const fallback = '${{ steps.oidc-token.outputs.GITHUB_TOKEN || steps.app-token.outputs.token }}';
-  const appTokenConsumers = [];
-  const collect = (value) => {
-    if (typeof value === 'string') {
-      if (value.includes('steps.app-token.outputs.token')) appTokenConsumers.push(value);
-    } else if (Array.isArray(value)) {
-      value.forEach(collect);
-    } else if (value && typeof value === 'object') {
-      Object.values(value).forEach(collect);
-    }
-  };
-  collect(job.steps.slice(3));
-  expect(appTokenConsumers.length).toBeGreaterThan(0);
-  expect(appTokenConsumers.every((value) => value === fallback)).toBe(true);
+  const tokens = job.steps.flatMap((step) => [step.env?.GH_TOKEN, step.with?.token]).filter(Boolean);
+  expect(new Set(tokens)).toEqual(new Set([
+    '${{ steps.oidc-token.outputs.GITHUB_TOKEN }}',
+    '${{ steps.oidc-token-final.outputs.GITHUB_TOKEN }}',
+    '${{ github.token }}',
+  ]));
+
+  const stop = job.steps[job.steps.indexOf(oidcToken) + 1];
+  expect(stop.if).toBe("failure() && steps.oidc-token.outcome == 'failure'");
+  expect(stop.run).toContain('jacobpevans-openhands');
 });
 
 test('the outcome step receives a freshly minted token after the agent', () => {
-  const appToken = job.steps.find((step) => step.id === 'app-token');
   const oidcToken = job.steps.find((step) => step.id === 'oidc-token');
-  const appTokenFinal = job.steps.find((step) => step.id === 'app-token-final');
-  const oidcTokenFinal = job.steps.find((step) => step.id === 'oidc-token-final');
+  const oidcTokenFinal = job.steps.at(-2);
   const finalStep = job.steps.at(-1);
-
-  expect(job.steps.filter((step) => ['app-token-final', 'oidc-token-final'].includes(step.id)).map((step) => step.id))
-    .toEqual(['app-token-final', 'oidc-token-final']);
-  expect(job.steps.indexOf(appTokenFinal)).toBe(job.steps.length - 3);
-  expect(job.steps.indexOf(oidcTokenFinal)).toBe(job.steps.length - 2);
-  expect(job.steps.indexOf(oidcTokenFinal) + 1).toBe(job.steps.indexOf(finalStep));
-
-  expect(appTokenFinal.if).toBe("always() && steps.precheck.outputs.run_agent == 'true' && env.APP_KEY_CONFIGURED == 'true'");
-  expect(oidcTokenFinal.if).toBe("always() && steps.precheck.outputs.run_agent == 'true' && env.APP_KEY_CONFIGURED != 'true'");
-  expect(appTokenFinal.uses).toBe(appToken.uses);
-  expect(appTokenFinal.with).toEqual(appToken.with);
+  expect(oidcTokenFinal.id).toBe('oidc-token-final');
+  expect(oidcTokenFinal.if).toBe("always() && steps.precheck.outputs.run_agent == 'true'");
   expect(oidcTokenFinal.uses).toBe(oidcToken.uses);
   expect(oidcTokenFinal.with).toEqual(oidcToken.with);
-
   expect(finalStep.if).toBe("always() && steps.precheck.outputs.run_agent == 'true'");
-  expect(finalStep.env.GH_TOKEN).toBe('${{ steps.oidc-token-final.outputs.GITHUB_TOKEN || steps.app-token-final.outputs.token }}');
+  expect(finalStep.env.GH_TOKEN).toBe('${{ steps.oidc-token-final.outputs.GITHUB_TOKEN }}');
 });
 
 test('target outputs are used for repository operations and GH_REPO', () => {

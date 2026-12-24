@@ -38,7 +38,6 @@ test('the compatibility entry declares and forwards the credentials needed by Op
     LLM_ROUTER_BASE_URL: '${{ secrets.LLM_ROUTER_BASE_URL }}',
     LLM_ROUTER_API_KEY: '${{ secrets.LLM_ROUTER_API_KEY }}',
     OPENBAO_ADDR: '${{ secrets.OPENBAO_ADDR }}',
-    GH_APP_CLAUDE_BOT_PRIVATE_KEY: '${{ secrets.GH_APP_CLAUDE_BOT_PRIVATE_KEY }}',
   });
   expect(workflow.permissions).toEqual({});
 });
