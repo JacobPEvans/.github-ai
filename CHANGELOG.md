@@ -5,6 +5,21 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/),
 and this project adheres to [Semantic Versioning](https://semver.org/).
 
+## [4.17.0](https://github.com/JacobPEvans/.github-ai/compare/v4.16.0...v4.17.0) (2026-12-24)
+
+
+### Features
+
+* **openhands:** repair pull requests only as the OpenHands App ([#503](https://github.com/JacobPEvans/.github-ai/issues/503)) ([602720b](https://github.com/JacobPEvans/.github-ai/commit/602720b92a2dd90fd891bc6cf2171b901a65295a))
+* **pr-agent:** request changes when a time limit is raised ([#500](https://github.com/JacobPEvans/.github-ai/issues/500)) ([e201e77](https://github.com/JacobPEvans/.github-ai/commit/e201e776f0a0d7e00ecf7f152997242bf3929da6))
+* **review:** let review jobs use their own account ([#505](https://github.com/JacobPEvans/.github-ai/issues/505)) ([42c10a1](https://github.com/JacobPEvans/.github-ai/commit/42c10a1c644e198044fb73f8399ac26878c12977))
+
+
+### Bug Fixes
+
+* **ci:** set job limits from measured times ([#499](https://github.com/JacobPEvans/.github-ai/issues/499)) ([0d8e55c](https://github.com/JacobPEvans/.github-ai/commit/0d8e55cddb406b1e16d62714790bb8d1c59ae239))
+* **openhands:** require each finding as a line comment ([#506](https://github.com/JacobPEvans/.github-ai/issues/506)) ([46fe457](https://github.com/JacobPEvans/.github-ai/commit/46fe45702e1231fcbed27f65493dadbc84efaf53))
+
 ## [4.16.0](https://github.com/JacobPEvans/.github-ai/compare/v4.15.0...v4.16.0) (2026-12-23)
 
 
