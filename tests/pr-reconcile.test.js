@@ -169,7 +169,7 @@ describe('reconcile', () => {
     expect(sweep).not.toContain('repository:');
   });
 
-  it('mints the calling repository token through the store and stops when the caller grants no OIDC', () => {
+  it('mints the calling repository token through the store when the caller grants OIDC, else the App key', () => {
     const text = readFileSync('.github/workflows/pr-reconcile.yml', 'utf8');
     const sweep = readFileSync('.github/workflows/pr-reconcile-sweep.yml', 'utf8');
     const workflow = Bun.YAML.parse(text);
@@ -180,12 +180,12 @@ describe('reconcile', () => {
     const example = readFileSync('examples/pr-reconcile-caller.yml', 'utf8');
 
     expect(call.secrets.GH_APP_CLAUDE_BOT_PRIVATE_KEY.required).toBe(false);
-    expect(call.secrets.OPENBAO_ADDR.required).toBe(true);
+    expect(call.secrets.OPENBAO_ADDR.required).toBe(false);
     expect(call.inputs.runner_label.default).toBe('ubuntu-24.04');
     // Only the review pool or the hosted runner: a caller cannot name an arbitrary runner label.
     expect(workflow.jobs.reconcile['runs-on']).toBe("${{ inputs.runner_label == 'review' && 'review' || 'ubuntu-24.04' }}");
     expect(workflow.permissions).toEqual({ contents: 'read' });
-    expect(step('Token scope').run).toContain('if [ -z "$ADDR" ] || [ -z "${ACTIONS_ID_TOKEN_REQUEST_URL:-}" ]; then');
+    expect(step('Find the OpenBao address').run).toContain('[ -n "${ACTIONS_ID_TOKEN_REQUEST_URL:-}" ] && [ -z "$SWEEP_OWNER" ]');
     expect(step('Log in to OpenBao').with).toMatchObject({ role: 'pr-reconcile', jwtGithubAudience: 'openbao', outputToken: true });
     expect(step('Mint repository token').with.script).toContain(permissions);
     // Single-repository reconcile never dispatches or reruns workflows, so it gets no actions or checks scope.
@@ -193,8 +193,9 @@ describe('reconcile', () => {
     expect(example).toContain('uses: JacobPEvans/.github-ai/.github/workflows/pr-reconcile.yml@v2\n');
     expect(step('Mint repository token').with.script).toContain('org_name: context.repo.owner, repositories, permissions');
     expect(step('Mint repository token').with.script).toContain('core.setSecret(token);');
-    expect(text).not.toContain('create-github-app-token');
-    expect(step('Reconcile').with['github-token']).toBe('${{ steps.bao-token.outputs.token }}');
+    for (const name of ['Log in to OpenBao', 'Mint repository token']) expect(step(name).if).toBe("steps.bao.outputs.addr != ''");
+    expect(step('Mint App token').if).toBe("steps.bao.outputs.addr == ''");
+    expect(step('Reconcile').with['github-token']).toBe('${{ steps.bao-token.outputs.token || steps.app-token.outputs.token }}');
   });
 
   it('calls update-branch at the observed head and records the action once', async () => {
