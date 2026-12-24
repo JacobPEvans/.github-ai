@@ -55,20 +55,10 @@ is never touched. Substantive bot feedback that is still current also
 survives — responding to that is `cc-pr-review-responder`'s job, not this
 workflow's.
 
-**Two modes**:
+**Caller**: a consumer caller on `pull_request: [synchronize]` and
+`pull_request_review: [submitted]`. The run handles the pull request of the event.
 
-- *Single PR* — consumer caller on `pull_request: [synchronize]` +
-  `pull_request_review: [submitted]` for instant cleanup.
-- *Org sweep* — the hub's `dogfood-review-thread-sweep.yml` runs hourly over
-  the repos in the `AI_SWEEP_REPOS` Actions variable, or the inline list of
-  this owner's repositories when the variable is unset. Consumer repos need
-  **zero files** for sweep coverage.
-
-**Token requirement** (hard-won): `resolveReviewThread` requires a token with
-**Contents read-write** — `pull-requests: write` alone is not enough — and the
-default `GITHUB_TOKEN` is often rejected (`Resource not accessible by
-integration`) for bot-authored threads in non-interactive runs. The workflow
-mints a GitHub App installation token from `GH_APP_CLAUDE_BOT_ID` /
-`GH_APP_CLAUDE_BOT_PRIVATE_KEY` when available (org-wide in sweep mode) and
-falls back to `GITHUB_TOKEN` with a per-thread warning instead of a run
-failure.
+**Token**: the `GITHUB_TOKEN` of the calling run with **contents: write** —
+`pull-requests: write` alone is not enough for `resolveReviewThread`. GitHub can
+still refuse a thread that a bot wrote (`Resource not accessible by integration`);
+the job then warns about that thread and goes on.
