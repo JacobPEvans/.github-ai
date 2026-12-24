@@ -6,21 +6,18 @@
 # Every reconcile also sets the merge-hold commit status at the head.
 #
 # Modes (exactly one): pr_number (one PR), base_ref (every open PR on a base,
-# for push-to-base), sweep_owner (every open PR of an owner, for the schedule).
+# for push-to-base). The scheduled sweep of whole owners is pr-reconcile-sweep.yml.
 #
 # conflict_fix: true queues each eligible conflicted PR (one per head commit) in
 # the conflict_prs output instead of dispatching; the caller runs cc-conflict-fix.yml
 # as a matrix job over it. Example: examples/pr-reconcile-caller.yml.
 #
-# Token: when the caller grants id-token: write and passes OPENBAO_ADDR, outside
-# sweep mode, a token for the calling repository is minted through the store's
-# pr-reconcile OIDC role with contents, pull requests and statuses write; the
-# caller must pin this workflow to a release tag or main. Otherwise an App token
-# limited to contents, pull requests, issues and statuses, scoped to the calling
-# repository except in sweep mode. Neither can write workflow files. runner_label
-# review picks the self-hosted review pool; any other value runs on GitHub-hosted
-# ubuntu-24.04, so a caller cannot name an arbitrary runner. The scheduled sweep of this
-# repository runs in pr-reconcile-sweep.yml instead.
+# Token: the caller grants id-token: write and passes OPENBAO_ADDR; a token for the
+# calling repository is minted through the store's pr-reconcile OIDC role with
+# contents, pull requests and statuses write. Without them the job fails. The caller
+# must pin this workflow to a release tag or main. The token cannot write workflow
+# files. runner_label review picks the self-hosted review pool; any other value runs
+# on GitHub-hosted ubuntu-24.04, so a caller cannot name an arbitrary runner.
 
 name: PR Reconcile
 
@@ -33,11 +30,8 @@ on:
       base_ref:
         type: string
         default: ""
-      sweep_owner:
-        type: string
-        default: ""
       resolver_repo:
-        description: "owner/repo that receives the pr-conflict repository_dispatch (empty = label only); must have the same owner as the swept or calling repository"
+        description: "owner/repo that receives the pr-conflict repository_dispatch (empty = label only); must have the same owner as the calling repository"
         type: string
         default: ""
       conflict_fix:
@@ -45,7 +39,7 @@ on:
         type: boolean
         default: false
       runner_label:
-        description: "review runs the reconcile job on the self-hosted review pool, which the OIDC path needs; any other value runs on GitHub-hosted ubuntu-24.04"
+        description: "review runs the reconcile job on the self-hosted review pool, which can reach the store; any other value runs on GitHub-hosted ubuntu-24.04"
         type: string
         default: ubuntu-24.04
     outputs:
@@ -54,6 +48,7 @@ on:
         value: ${{ jobs.reconcile.outputs.conflict_prs }}
     secrets:
       GH_APP_CLAUDE_BOT_PRIVATE_KEY:
+        description: "Not used; callers may still pass it."
         required: false
       OPENBAO_ADDR:
         required: false
@@ -64,7 +59,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: pr-reconcile-${{ github.repository }}-${{ inputs.pr_number || inputs.base_ref || inputs.sweep_owner }}
+  group: pr-reconcile-${{ github.repository }}-${{ inputs.pr_number || inputs.base_ref }}
   cancel-in-progress: false
 
 jobs:
@@ -87,40 +82,28 @@ jobs:
           path: .ai-workflows
           persist-credentials: false
 
-      # Single-PR and base modes get a token for the calling repository (plus the resolver
-      # repository when it has the same owner); a sweep covers the whole owner.
+      # The token covers the calling repository, plus the resolver repository when it has the same owner.
       - name: Token scope
         id: scope
         env:
-          SWEEP_OWNER: ${{ inputs.sweep_owner }}
           RESOLVER_REPO: ${{ inputs.resolver_repo }}
+          ADDR: ${{ secrets.OPENBAO_ADDR }}
         run: |
-          repos=""
-          if [ -z "$SWEEP_OWNER" ]; then
-            repos="${GITHUB_REPOSITORY#*/}"
-            if [ "${RESOLVER_REPO%%/*}" = "$GITHUB_REPOSITORY_OWNER" ] && [ "${RESOLVER_REPO#*/}" != "$repos" ]; then
-              repos="$repos,${RESOLVER_REPO#*/}"
-            fi
+          if [ -z "$ADDR" ] || [ -z "${ACTIONS_ID_TOKEN_REQUEST_URL:-}" ]; then
+            echo "::error::PR Reconcile needs the secret OPENBAO_ADDR and the permission id-token: write from its caller."
+            exit 1
+          fi
+          repos="${GITHUB_REPOSITORY#*/}"
+          if [ "${RESOLVER_REPO%%/*}" = "$GITHUB_REPOSITORY_OWNER" ] && [ "${RESOLVER_REPO#*/}" != "$repos" ]; then
+            repos="$repos,${RESOLVER_REPO#*/}"
           fi
           echo "repositories=$repos" >> "$GITHUB_OUTPUT"
 
-      # The OIDC path runs only when the caller grants id-token (the request URL is set) and passes the store address.
-      - name: Find the OpenBao address
-        id: bao
-        env:
-          ADDR: ${{ secrets.OPENBAO_ADDR }}
-          SWEEP_OWNER: ${{ inputs.sweep_owner }}
-        run: |
-          if [ -n "$ADDR" ] && [ -n "${ACTIONS_ID_TOKEN_REQUEST_URL:-}" ] && [ -z "$SWEEP_OWNER" ]; then
-            echo "addr=$ADDR" >> "$GITHUB_OUTPUT"
-          fi
-
       - name: Log in to OpenBao
         id: login
-        if: steps.bao.outputs.addr != ''
         uses: hashicorp/vault-action@892a26828f195e65540a40b4768ae4571f51ebfc # v4.0.0
         with:
-          url: ${{ steps.bao.outputs.addr }}
+          url: ${{ secrets.OPENBAO_ADDR }}
           method: jwt
           path: github-actions
           role: pr-reconcile
@@ -131,10 +114,9 @@ jobs:
 
       - name: Mint repository token
         id: bao-token
-        if: steps.bao.outputs.addr != ''
         uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9
         env:
-          BAO_ADDR: ${{ steps.bao.outputs.addr }}
+          BAO_ADDR: ${{ secrets.OPENBAO_ADDR }}
           BAO_TOKEN: ${{ steps.login.outputs.vault_token }}
           REPOSITORIES: ${{ steps.scope.outputs.repositories }}
         with:
@@ -152,28 +134,13 @@ jobs:
             core.setSecret(token);
             core.setOutput('token', token);
 
-      - name: Mint App token
-        id: app-token
-        if: steps.bao.outputs.addr == ''
-        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3
-        with:
-          client-id: ${{ vars.GH_APP_CLAUDE_BOT_ID }}
-          private-key: ${{ secrets.GH_APP_CLAUDE_BOT_PRIVATE_KEY }}
-          owner: ${{ inputs.sweep_owner || github.repository_owner }}
-          repositories: ${{ steps.scope.outputs.repositories }}
-          permission-contents: write
-          permission-pull-requests: write
-          permission-issues: write
-          permission-statuses: write
-
       - name: Reconcile
         id: reconcile
         uses: ./.ai-workflows/.github/actions/pr-reconcile-run
         with:
-          github-token: ${{ steps.bao-token.outputs.token || steps.app-token.outputs.token }}
+          github-token: ${{ steps.bao-token.outputs.token }}
           pr_number: ${{ inputs.pr_number }}
           base_ref: ${{ inputs.base_ref }}
-          sweep_owner: ${{ inputs.sweep_owner }}
           resolver_repo: ${{ inputs.resolver_repo }}
           exclude_repos: ${{ secrets.PR_RECONCILE_EXCLUDE_REPOS }}
           conflict_output: ${{ inputs.conflict_fix }}

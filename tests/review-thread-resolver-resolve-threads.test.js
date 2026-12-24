@@ -9,7 +9,6 @@ const ENV_KEYS = [
   'RESOLVE_BOT_FAILURES',
   'FAILURE_PATTERNS',
   'PR_NUMBER',
-  'SWEEP_REPOS',
 ];
 
 function botComment(login, body = 'looks fine') {
@@ -109,7 +108,7 @@ describe('review-thread-resolver/run', () => {
     for (const key of ENV_KEYS) delete process.env[key];
   });
 
-  it('no PR context and no sweep_repos is a clean no-op', async () => {
+  it('no PR context is a clean no-op', async () => {
     context.payload = {};
     await run({ github, context, core });
     expect(core.getOutput('resolved_count')).toBe('0');
@@ -182,26 +181,6 @@ describe('review-thread-resolver/run', () => {
 
     expect(core.getOutput('resolved_count')).toBe('2');
     expect(queryCount).toBe(2);
-  });
-
-  it('sweep mode processes every open PR in every listed repo and survives a bad repo', async () => {
-    process.env.SWEEP_REPOS = 'repo-a,repo-b';
-    context.payload = {};
-    github.paginate.mockImplementation((fn, opts) => {
-      if (opts.repo === 'repo-a') return Promise.resolve([{ number: 1 }, { number: 2 }]);
-      return Promise.reject(new Error('Not Found'));
-    });
-    github.graphql.mockImplementation((query) => {
-      if (query.includes('resolveReviewThread')) return Promise.resolve({});
-      return Promise.resolve(
-        threadPage([makeThread({ id: 'T_s', isOutdated: true, comments: [botComment('gemini-code-assist')] })])
-      );
-    });
-
-    await run({ github, context, core });
-
-    expect(core.getOutput('resolved_count')).toBe('2');
-    expect(core.warning).toHaveBeenCalledTimes(1);
   });
 
   it('honors a custom bot_reviewers list from env', async () => {

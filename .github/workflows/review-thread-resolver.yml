@@ -9,16 +9,10 @@
 # before merge, and bot reviewers routinely leave threads (including failed-run
 # notices) that otherwise need a manual GraphQL mutation per thread.
 #
-# Two modes:
-#   - Single PR: call from pull_request / pull_request_review events, or pass
-#     pr_number via dispatch.
-#   - Org sweep: pass sweep_repos (comma-separated repo names); every open PR
-#     in each repo is processed. Consumer repos need no files for this mode.
+# Call it from pull_request / pull_request_review events, or pass pr_number.
 #
-# Token note: resolveReviewThread requires CONTENTS read-write, and the default
-# GITHUB_TOKEN is often rejected for bot-authored threads in non-interactive
-# runs. When the GH_APP_CLAUDE_BOT_ID var is configured, a GitHub App token is
-# minted (org-wide in sweep mode) and used instead.
+# Token: the job's own GITHUB_TOKEN. resolveReviewThread needs contents: write.
+# GitHub can still refuse a thread; the job then warns and goes on.
 
 name: Review Thread Resolver
 
@@ -49,29 +43,17 @@ on:
         type: string
         default: ""
       pr_number:
-        description: "PR number override (single-PR mode)"
-        type: string
-        default: ""
-      sweep_repos:
-        description: "Comma-separated repo names to sweep (org-sweep mode)"
+        description: "PR number"
         type: string
         default: ""
     secrets:
       GH_APP_CLAUDE_BOT_PRIVATE_KEY:
-        description: >-
-          JacobPEvans-claude App private key. Enables resolving bot-authored
-          threads, which the default GITHUB_TOKEN usually cannot. Pass it
-          explicitly (preferred, zizmor-clean) or via secrets: inherit. If
-          absent, the workflow falls back to GITHUB_TOKEN and warns per thread.
+        description: "Not used; callers may still pass it."
         required: false
   workflow_dispatch:
     inputs:
       pr_number:
-        description: "PR number (single-PR mode)"
-        type: string
-        default: ""
-      sweep_repos:
-        description: "Comma-separated repo names to sweep (org-sweep mode)"
+        description: "PR number"
         type: string
         default: ""
 
@@ -89,10 +71,6 @@ jobs:
     name: Resolve bot review threads
     runs-on: ${{ inputs.runner_label || 'ubuntu-24.04' }}
     timeout-minutes: 2
-    # Map the secret to env so the mint steps can skip (and fall back to
-    # GITHUB_TOKEN) when a caller passes no App key, instead of hard-failing.
-    env:
-      APP_KEY: ${{ secrets.GH_APP_CLAUDE_BOT_PRIVATE_KEY }}
     steps:
       - name: Checkout ai-workflows scripts
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
@@ -102,28 +80,6 @@ jobs:
           sparse-checkout: .github/scripts
           path: .ai-workflows
 
-      - name: Mint App token (single repo)
-        id: app-token
-        if: vars.GH_APP_CLAUDE_BOT_ID != '' && env.APP_KEY != '' && inputs.sweep_repos == ''
-        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3
-        with:
-          client-id: ${{ vars.GH_APP_CLAUDE_BOT_ID }}
-          private-key: ${{ secrets.GH_APP_CLAUDE_BOT_PRIVATE_KEY }}
-          permission-contents: write
-          permission-pull-requests: write
-
-      - name: Mint App token (org sweep)
-        id: app-token-sweep
-        if: vars.GH_APP_CLAUDE_BOT_ID != '' && env.APP_KEY != '' && inputs.sweep_repos != ''
-        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3
-        with:
-          client-id: ${{ vars.GH_APP_CLAUDE_BOT_ID }}
-          private-key: ${{ secrets.GH_APP_CLAUDE_BOT_PRIVATE_KEY }}
-          owner: ${{ github.repository_owner }}
-          repositories: ${{ inputs.sweep_repos }}
-          permission-contents: write
-          permission-pull-requests: write
-
       - name: Resolve threads
         uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9
         env:
@@ -132,9 +88,8 @@ jobs:
           RESOLVE_BOT_FAILURES: ${{ inputs.resolve_bot_failures }}
           FAILURE_PATTERNS: ${{ inputs.failure_patterns }}
           PR_NUMBER: ${{ inputs.pr_number }}
-          SWEEP_REPOS: ${{ inputs.sweep_repos }}
         with:
-          github-token: ${{ steps.app-token-sweep.outputs.token || steps.app-token.outputs.token || github.token }}
+          github-token: ${{ github.token }}
           script: |
             const run = require('./.ai-workflows/.github/scripts/review-thread-resolver/resolve-threads.js');
             await run({ github, context, core });
