@@ -133,3 +133,9 @@ test('the dogfood caller passes both deadline alert secrets', () => {
   expect(dogfoodWorkflow.jobs.review.secrets.NTFY_BASE_URL).toBe('${{ secrets.NTFY_BASE_URL }}');
   expect(dogfoodWorkflow.jobs.review.secrets.GH_APP_CLAUDE_BOT_PRIVATE_KEY).toBe('${{ secrets.GH_APP_CLAUDE_BOT_PRIVATE_KEY }}');
 });
+
+test('the agent reads only releases by tag from the API', () => {
+  const apiTools = agent.with.allowed_tools.split(',').filter((tool) => tool.startsWith('Bash(gh api'));
+
+  expect(apiTools).toEqual(['Bash(gh api repos/*/*/releases/tags/*)']);
+});

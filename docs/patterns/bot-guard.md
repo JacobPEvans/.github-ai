@@ -2,7 +2,7 @@
 
 Three checks on the author apply, depending on workflow type.
 
-## Layer 1: Internal actor allowlist (`allowed_bots`)
+## Internal actor allowlist (`allowed_bots`)
 
 `claude-code-action@v1` internally rejects Bot-type `github.actor` values. All dispatch patterns
 (`gh workflow run` with `GITHUB_TOKEN`) set `github.actor` to `github-actions[bot]`, which would cause "Workflow initiated by non-human actor" failures.
@@ -10,7 +10,7 @@ Three checks on the author apply, depending on workflow type.
 **Fix**: Every `claude-code-action@v1` step includes `allowed_bots: "github-actions"`. This allows the trusted internal dispatch actor while
 blocking external bots.
 
-## Layer 2: PR author pre-check (`if:` on action steps)
+## PR author pre-check (`if:` on action steps)
 
 When a bot creates a PR (e.g., the `claude` GitHub App), `claude-code-action@v1`'s built-in bot guard hard-fails the step —
 producing a red CI failure. The fix: add an `if:` condition directly on the `claude-code-action` step
