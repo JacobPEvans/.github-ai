@@ -1,7 +1,6 @@
 # CC Dep Review — supply-chain defense in depth for dependency-bot PRs.
 #
-# The INVERSE of Layer 3 (docs/patterns/bot-guard.md → "Dependency bot filtering"): every
-# other AI workflow SKIPS renovate/dependabot PRs; this one runs ONLY on them.
+# Runs ONLY on renovate/dependabot PRs (docs/patterns/bot-guard.md → "The dependency-review gate").
 # It runs on EVERY Renovate/Dependabot PR (not a trust-tier subset), reported
 # under the separate AI Merge Gate. Renovate owns all merging under the org
 # dependency-freshness model (JacobPEvans/.github → SECURITY.md → Dependency
@@ -285,7 +284,7 @@ jobs:
       - name: Report agent deadline
         env:
           CONCLUSION: neutral
-          CHECK_NAME: "" # this job is the check
+          CHECK_NAME: "" # posts no check run
           DEADLINE_CLASS: ${{ needs.review.outputs.deadline_class }}
         run: bash .ai-workflows/.github/scripts/shared/gateway-failure.sh report "Review dependency update" "$DEADLINE_CLASS"
 
