@@ -173,18 +173,9 @@ jobs:
           path: .ai-workflows
           persist-credentials: false
 
-      - name: Mint publisher token
-        id: publisher-token
-        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3
-        with:
-          client-id: ${{ vars.GH_APP_CLAUDE_BOT_ID }}
-          private-key: ${{ secrets.GH_APP_CLAUDE_BOT_PRIVATE_KEY }}
-          permission-issues: write
-
       - name: Publish validated recommendation
         uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9
         with:
-          github-token: ${{ steps.publisher-token.outputs.token }}
           script: |
             const run = require('./.ai-workflows/.github/scripts/best-practices/publish-recommendation.js');
             await run({ github, context, core });
