@@ -190,7 +190,7 @@ describe('reconcile', () => {
     expect(step('Mint repository token').with.script).toContain(permissions);
     // Single-repository reconcile never dispatches or reruns workflows, so it gets no actions or checks scope.
     expect(step('Mint repository token').with.script).not.toMatch(/actions:|checks:|issues:|workflows:/);
-    expect(example).toContain('uses: JacobPEvans/.github-ai/.github/workflows/pr-reconcile.yml@v2\n');
+    expect(example).toContain('uses: JacobPEvans/.github-ai/.github/workflows/pr-reconcile.yml@v4\n');
     expect(step('Mint repository token').with.script).toContain('org_name: context.repo.owner, repositories, permissions');
     expect(step('Mint repository token').with.script).toContain('core.setSecret(token);');
     for (const name of ['Log in to OpenBao', 'Mint repository token']) expect(step(name).if).toBe("steps.bao.outputs.addr != ''");
