@@ -26,11 +26,6 @@
     "contents": "read",
     "pull-requests": "write"
   },
-  "cc-issue-resolver.yml": {
-    "contents": "read",
-    "issues": "write",
-    "pull-requests": "read"
-  },
   "cc-pr-review-responder.yml": {
     "contents": "read",
     "id-token": "write"
@@ -45,10 +40,6 @@
     "pull-requests": "write"
   },
   "github-event-forwarder.yml": {},
-  "issue-triage.yml": {
-    "contents": "read",
-    "issues": "read"
-  },
   "learning-gate.yml": {
     "contents": "write",
     "pull-requests": "write"

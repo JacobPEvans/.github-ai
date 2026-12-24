@@ -71,35 +71,6 @@ skill folders `.claude/skills/` and `.agents/skills/`, and fails at the XL thres
 removed from a file that stays still count. Stacked PRs are measured against their base branch, so each one counts on
 its own.
 
-#### `issue-triage.yml`
-
-Triggered by `issues: [opened]`. Categorizes, deduplicates, and labels new issues.
-
-```yaml
-on:
-  issues:
-    types: [opened]
-permissions:
-  contents: read
-  issues: write
-```
-
-#### `cc-issue-resolver.yml`
-
-Triggered by `issues: [opened]`. Creates ready PRs for simple, well-scoped issues.
-
-```yaml
-on:
-  issues:
-    types: [opened]
-permissions:
-  contents: write
-  issues: write
-  pull-requests: write
-```
-
-Inputs: `repo_context` (required), `file_patterns` (optional)
-
 #### `cc-ci-fix.yml`
 
 Call after the CI jobs fail. The reusable workflow reads the originating run and routes same-repository PR
@@ -163,14 +134,3 @@ The run opens nothing for a pull request that is not open or not conflicted, a f
 `<head>-v2` branch exists. It also opens nothing when the agent's patch changes a file the original did not change,
 or anything under `.github/`. The commit token comes from OpenBao through OIDC, so the caller grants
 `id-token: write`.
-
----
-
-## Verifying Deployment
-
-After adding callers to your repo, use the verification runbook at [VERIFICATION.md](VERIFICATION.md)
-or run the e2e test script:
-
-```bash
-bash .github/scripts/verification/e2e-test.sh issue-lifecycle JacobPEvans/my-repo
-```

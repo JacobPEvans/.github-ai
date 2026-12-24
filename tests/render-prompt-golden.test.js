@@ -16,10 +16,8 @@ const prompts = {
   'ci-fix': '7e5808cc84b57077261f07f1508270c3ca210feb51fe35cc0ec974c6a399bce6',
   'conflict-fix': '883a3ae1b448a687ac8ea79b5662a51d36035a7b674a9efee5d29ba1fcddf8c0',
   'dep-review': '8feaf2a58124464049893bbe90d659321c5ce59dc6e0aaafdc3ab823976e7d64',
-  'issue-resolver': '7fc9ca6e74d471ccedb710bb3fc2dfe6fcd47d44890e0f962f87441b807dc54c',
   'pr-review-responder': '374a7361e136fb2ff31546cfce8cb829f346042460d10c00bcd7f9d657aa7f4c',
   'release-notes': 'd6cc1b32304e8dfdc191931177d2ea043f65c69f96bda27119d4ef5658b919ab',
-  'issue-triage': '4cc1472a88e0320c15688584ddbb96d50f1d9e5c9da57adcbba3bbe17aaf5187',
 };
 
 function promptBody(markdown) {
