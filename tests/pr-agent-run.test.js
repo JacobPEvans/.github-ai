@@ -166,6 +166,7 @@ test('run.sh gives PR-Agent exactly one request per model call', () => {
     });
     const env = result.stdout.toString();
     expect(env).toContain('CONFIG__AI_TIMEOUT=240\n');
+    expect(env).toContain('PR_CODE_SUGGESTIONS__COMMITTABLE_CODE_SUGGESTIONS=true\n');
     expect(env).toContain('CONFIG__RETRY_SAME_MODEL_ON_TIMEOUT=false\n');
     expect(env).toContain('CONFIG__NUM_RETRIES=0\n');
     expect(env).toContain('docker-env=OPENAI__KEY');
