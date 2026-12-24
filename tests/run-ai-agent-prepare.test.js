@@ -178,7 +178,7 @@ describe('agent job token scope', () => {
 
   // The PR fixer scopes its credential minting to its first three setup steps; other agent jobs keep credentials separate.
   it('keeps credentials out of agent jobs except the scoped PR-fixer mint', () => {
-    const forbidden = /GH_APP_CLAUDE_BOT_PRIVATE_KEY|claude_bot_private_key|mint-check-token|create-github-app-token|github\/token|\b(?:openhands-write|claude-write|gate-checks|openhands-workflows|pr-reconcile)/;
+    const forbidden = /GH_APP_CLAUDE_BOT_PRIVATE_KEY|claude_bot_private_key|mint-check-token|create-github-app-token|github(?:-openhands)?\/token|\b(?:openhands-write|claude-write|gate-checks|openhands-workflows|pr-reconcile)/;
     const dir = join(import.meta.dir, '../.github/workflows');
     const offenders = [];
     for (const file of readdirSync(dir).filter((name) => /\.ya?ml$/.test(name))) {
@@ -188,12 +188,7 @@ describe('agent job token scope', () => {
         if (!runsAgent) continue;
         let checkedJob = job;
         if (file === 'openhands-pr-fix.yml' && name === 'openhands-pr-fix') {
-          expect(Object.keys(job.env || {})).toEqual(['APP_KEY_CONFIGURED']);
-          expect(job.env.APP_KEY_CONFIGURED).toBe("${{ secrets.GH_APP_CLAUDE_BOT_PRIVATE_KEY != '' }}");
-          expect(job.steps.slice(0, 5).map((step) => step.id)).toEqual(['scripts', 'target', 'app-token', 'oidc-role', 'oidc-token']);
-          expect(job.steps[2].if).toBe("env.APP_KEY_CONFIGURED == 'true'");
-          expect(job.steps[3].if).toBe("env.APP_KEY_CONFIGURED != 'true'");
-          expect(job.steps[4].if).toBe("env.APP_KEY_CONFIGURED != 'true'");
+          expect(job.steps.slice(0, 4).map((step) => step.id)).toEqual(['scripts', 'target', 'oidc-role', 'oidc-token']);
           const bootstrap = job.steps.find((step) => step.id === 'scripts');
           const targetCheckoutIndex = job.steps.findIndex((step) => step.uses?.startsWith('actions/checkout@') && step.with?.repository === '${{ steps.target.outputs.repository }}');
           const scriptsAfterTarget = job.steps.find((step) => step.id === 'scripts-after-target');
@@ -205,9 +200,8 @@ describe('agent job token scope', () => {
           expect(scriptsAfterTarget.with.path).toBe('.ai-workflows');
           expect(targetCheckoutIndex).toBeLessThan(job.steps.indexOf(scriptsAfterTarget));
           expect(job.steps.indexOf(scriptsAfterTarget)).toBeLessThan(precheckIndex);
-          const { env: _env, steps, ...jobWithoutEnv } = job;
-          const mintSteps = ['app-token', 'oidc-role', 'oidc-token', 'app-token-final', 'oidc-token-final'];
-          checkedJob = { ...jobWithoutEnv, steps: steps.filter((step) => !mintSteps.includes(step.id)) };
+          const mintSteps = ['oidc-role', 'oidc-token', 'oidc-token-final'];
+          checkedJob = { ...job, steps: job.steps.filter((step) => !mintSteps.includes(step.id)) };
         }
         if (forbidden.test(JSON.stringify(checkedJob))) offenders.push(`${file}:${name}`);
       }
