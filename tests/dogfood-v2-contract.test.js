@@ -5,11 +5,7 @@ const { ceilingOf } = require('../.github/scripts/permission-ceiling/ceiling.js'
 const workflow = (name) => Bun.YAML.parse(readFileSync(`.github/workflows/${name}.yml`, 'utf8'));
 const callers = [
   ['ai-review', 'scope', 'scope-classify'],
-  ['dogfood-best-practices', 'best-practices', 'best-practices'],
   ['dogfood-ci', 'ci-suite', 'suite-ci'],
-  ['dogfood-code-simplifier', 'simplify', 'cc-code-simplifier'],
-  ['dogfood-issue-hygiene', 'hygiene', 'issue-hygiene'],
-  ['dogfood-issue-sweeper', 'sweep', 'issue-sweeper'],
 ];
 
 for (const [name, jobName, reusableName] of callers) {

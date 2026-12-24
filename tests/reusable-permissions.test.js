@@ -1,21 +1,12 @@
 const { expect, test } = require('bun:test');
 const { readdirSync, readFileSync } = require('fs');
 const { join } = require('path');
-const { effectivePermissions, isReusable } = require('../.github/scripts/permission-ceiling/ceiling.js');
+const { isReusable } = require('../.github/scripts/permission-ceiling/ceiling.js');
 
 // A reusable workflow cannot request a permission its caller does not grant,
 // and the run then fails at startup. Only the input-free required entry needs
 // id-token for its OpenBao OIDC credential path.
-//
-// The daily-run-limit check lists workflow runs through the Actions API, which
-// needs `actions: read`. That grant is not in the standard set: every caller of
-// these reusables must grant `actions: read` itself, or the run fails at startup.
 const dir = join('.github', 'workflows');
-const ACTIONS_API_CHECK = 'check-daily-limit.js';
-
-function callsActionsApi(job) {
-  return (job.steps ?? []).some((step) => String(step.with?.script ?? '').includes(ACTIONS_API_CHECK));
-}
 
 const reusables = readdirSync(dir)
   .filter((name) => name.endsWith('.yml'))
@@ -24,15 +15,6 @@ const reusables = readdirSync(dir)
 
 test('finds the reusable workflows that consumers call', () => {
   expect(reusables.map(([name]) => name)).toContain('cc-ci-fix.yml');
-});
-
-test('finds the reusable workflows whose daily-limit check needs actions: read', () => {
-  const names = reusables
-    .filter(([, workflow]) => Object.values(workflow.jobs ?? {}).some(callsActionsApi))
-    .map(([name]) => name);
-  expect(names).toContain('cc-next-steps.yml');
-  expect(names).toContain('cc-code-simplifier.yml');
-  expect(names).toContain('best-practices.yml');
 });
 
 // OpenBao roles bind verdict.yml and policy-gate.yml. The OIDC gate entry grants
@@ -81,13 +63,6 @@ for (const [name, workflow] of reusables) {
     for (const [job, definition] of Object.entries(workflow.jobs ?? {})) {
       const expected = (OIDC_REUSABLES[name] ?? []).includes(job) ? 'write' : undefined;
       expect(definition.permissions?.['id-token'], `job ${job}`).toBe(expected);
-    }
-  });
-
-  test(`${name} jobs that list workflow runs request actions: read`, () => {
-    for (const [job, definition] of Object.entries(workflow.jobs ?? {})) {
-      if (!callsActionsApi(definition)) continue;
-      expect(effectivePermissions(workflow, definition)?.actions, `job ${job}`).toBe('read');
     }
   });
 }

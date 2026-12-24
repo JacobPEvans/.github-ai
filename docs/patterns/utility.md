@@ -1,40 +1,5 @@
 # Utility Patterns
 
-## Issue Linker Consumer Caller
-
-The `issue-linker` workflow runs when PRs are opened or merged. Consumer repos should call it with both trigger types and inline `if:` conditions:
-
-```yaml
-name: PR Issue Linker
-on:
-  pull_request:
-    types: [opened, closed]
-    branches: [main]
-permissions:
-  contents: read
-  issues: write
-  pull-requests: write
-jobs:
-  link-issues:
-    if: >-
-      !contains(github.event.pull_request.labels.*.name, 'ai:skip-review') &&
-      (
-        (github.event.action == 'opened' && !github.event.pull_request.draft) ||
-        (github.event.action == 'closed' && github.event.pull_request.merged == true)
-      )
-    uses: JacobPEvans/.github-ai/.github/workflows/issue-linker.yml@v4
-    secrets: inherit
-```
-
-The `if:` condition handles two trigger modes:
-
-- **Link mode** (`opened`): Runs when a non-draft PR is opened, linking issues and posting reviews for related issues
-- **Close mode** (`closed` + `merged`): Runs when a PR merges, closing resolved issues with a reference comment
-
-The gate script (`check-eligibility.js`) additionally skips runs when no open issues exist or when a dedup marker is already present.
-
----
-
 ## Non-AI Utility Workflow Pattern
 
 Not every reusable workflow needs Claude. When the job is deterministic
