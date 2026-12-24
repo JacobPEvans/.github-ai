@@ -84,9 +84,7 @@ on:
         required: false
       GH_APP_CLAUDE_BOT_PRIVATE_KEY:
         description: >-
-          Private key of the Claude bot App. Mints the token that posts the
-          failed check run on a gateway failure. Without it the gateway path
-          fails the job.
+          Not used. Accepted so that callers which pass it stay valid.
         required: false
 
 # Workflow-level permissions set the maximum for all jobs.
@@ -177,18 +175,6 @@ jobs:
           RESPONSE_FILE: ${{ steps.drift.outputs.response-file }}
         run: python3 .ai-workflows/.github/scripts/docs-drift/parse-response.py < "$RESPONSE_FILE" > /dev/null
 
-      # The check run is posted with the Claude bot App token, minted only on
-      # this path. A failed mint is named by the report step, which then fails.
-      - name: Mint the check-run token
-        id: check-token
-        if: steps.drift.outcome == 'failure' || steps.parse.outcome == 'failure'
-        continue-on-error: true
-        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3
-        with:
-          client-id: ${{ vars.GH_APP_CLAUDE_BOT_ID }}
-          private-key: ${{ secrets.GH_APP_CLAUDE_BOT_PRIVATE_KEY }}
-          permission-checks: write
-
       # actions/ai-inference does not expose the HTTP status or error text, so a
       # failed request is reported as router-request-failed; an unparseable
       # reply as invalid-response.
@@ -197,9 +183,7 @@ jobs:
         env:
           NTFY_BASE_URL: ${{ secrets.NTFY_BASE_URL }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
-          GITHUB_TOKEN: ${{ steps.check-token.outputs.token }}
-          CHECK_TOKEN_CAUSE: ${{ secrets.GH_APP_CLAUDE_BOT_PRIVATE_KEY == '' && 'GH_APP_CLAUDE_BOT_PRIVATE_KEY is not set' || 'the mint step failed' }}
-          CHECK_HEAD_SHA: ${{ github.sha }}
+          CHECK_NAME: "" # the failed job is the check
           REASON: ${{ steps.drift.outcome == 'failure' && 'router-request-failed' || 'invalid-response' }}
         run: |
           printf '## Docs drift\n\nAI review not performed: gateway unavailable (%s).\n' "$REASON" > docs-drift.md

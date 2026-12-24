@@ -338,11 +338,11 @@ describe('gateway wiring in the workflows', () => {
     expect(job.permissions).toBeUndefined();
   });
 
-  it('docs-drift: a gateway failure fails the job after its report is kept, and the check run uses the App token, not a caller grant', () => {
+  it('docs-drift: a gateway failure fails the job after its report is kept, and the failed job is the check', () => {
     const job = load('docs-drift.yml').jobs.drift;
     expect(step(job, 'Report gateway unavailability').env.CONCLUSION).toBeUndefined();
     expect(step(job, 'Upload report').if).toBe('${{ !cancelled() }}');
-    expect(step(job, 'Mint the check-run token').with['permission-checks']).toBe('write');
+    expect(step(job, 'Report gateway unavailability').env.CHECK_NAME).toBe('');
     expect(job.permissions).toEqual({ contents: 'read' });
   });
 
@@ -354,7 +354,7 @@ describe('gateway wiring in the workflows', () => {
     expect(report.if).toContain("always() && hashFiles('gateway-reason.txt')");
     expect(report['continue-on-error']).toBeUndefined();
     expect(report.env.CONCLUSION).toBeUndefined();
-    expect(step(job, 'Mint the check-run token').if).toContain("always() && hashFiles('gateway-reason.txt')");
+    expect(report.env.CHECK_NAME).toBe('');
   });
 
   it('no callee grants checks: write; the callee GITHUB_TOKEN permissions stay as on main', () => {
@@ -382,27 +382,8 @@ describe('gateway wiring in the workflows', () => {
     }
   });
 
-  it('every mint of the check-run token uses the pinned App-token action with checks: write', () => {
+  it('the agent action mints nothing; its gateway report has no token and names why', () => {
     const action = Bun.YAML.parse(readFileSync(join('.github', 'actions', 'run-ai-agent', 'action.yml'), 'utf8'));
-    const sharedMintAction = Bun.YAML.parse(readFileSync(join('.github', 'actions', 'run-ai-agent', 'mint-check-token', 'action.yml'), 'utf8'));
-    // The shared mint action is the single pin; every direct mint must match it.
-    const pinned = sharedMintAction.runs.steps[0].uses;
-    expect(pinned).toMatch(/^actions\/create-github-app-token@[0-9a-f]{40}$/);
-    const directMints = [
-      step(load('docs-drift.yml').jobs.drift, 'Mint the check-run token'),
-      step(load('pr-agent.yml').jobs['pr-agent'], 'Mint the check-run token'),
-    ];
-    for (const mint of directMints) {
-      expect(mint.uses).toBe(pinned);
-      expect(mint['continue-on-error']).toBe(true);
-      expect(mint.with['permission-checks']).toBe('write');
-    }
-
-    const sharedMint = sharedMintAction.runs.steps.find((s) => s.name === 'Mint check-run token');
-    expect(sharedMint.uses).toBe(pinned);
-    expect(sharedMint.with['permission-checks']).toBe('write');
-
-    // The agent action mints nothing; its gateway report has no token and names why.
     expect(action.runs.steps.find((s) => s.name === 'Mint the check-run token')).toBeUndefined();
     const report = action.runs.steps.find((s) => s.name === 'Report gateway unavailability');
     expect(report.env.GITHUB_TOKEN).toBeUndefined();
