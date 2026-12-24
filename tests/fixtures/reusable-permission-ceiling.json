@@ -34,7 +34,6 @@
     "contents": "read",
     "pull-requests": "write"
   },
-  "copilot-setup-steps.yml": {},
   "docs-drift.yml": {
     "contents": "read",
     "pull-requests": "write"
