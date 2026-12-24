@@ -11,7 +11,7 @@
 #
 # Call it from pull_request / pull_request_review events, or pass pr_number.
 #
-# Token: the job's own GITHUB_TOKEN. resolveReviewThread needs contents: write.
+# Token: the GITHUB_TOKEN of the calling run. resolveReviewThread needs contents: write.
 # GitHub can still refuse a thread; the job then warns and goes on.
 
 name: Review Thread Resolver

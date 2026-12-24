@@ -58,7 +58,7 @@ workflow's.
 **Caller**: a consumer caller on `pull_request: [synchronize]` and
 `pull_request_review: [submitted]`. The run handles the pull request of the event.
 
-**Token**: the job's own `GITHUB_TOKEN` with **contents: write** —
+**Token**: the `GITHUB_TOKEN` of the calling run with **contents: write** —
 `pull-requests: write` alone is not enough for `resolveReviewThread`. GitHub can
 still refuse a thread that a bot wrote (`Resource not accessible by integration`);
 the job then warns about that thread and goes on.
