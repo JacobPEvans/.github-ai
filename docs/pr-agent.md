@@ -28,8 +28,8 @@ job, and the check stays green. Turn it off with `performance: false`.
 
 A router, budget or rate-limit failure is not a review finding. When
 `gateway-failure.sh classify` names a class (including `router-refused`, a 401
-or 403 refusal of the router key), the job fails and posts a failed "AI
-review not performed" check run and an ops alert. The `connection`, `rate-limited`
+or 403 refusal of the router key), the job fails with an "AI
+review not performed" error and sends an ops alert. The `connection`, `rate-limited`
 and `gateway-error` classes are retried first, after 15 and then 30 seconds,
 while less than half of the job cap is used. The job is capped
 (`timeout_minutes`, five by default), and the router role's fallback ladder
