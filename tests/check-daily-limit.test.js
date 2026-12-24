@@ -13,7 +13,7 @@ describe('check-daily-limit', () => {
   });
 
   it('sets should_run=true when under the daily limit', async () => {
-    process.env.WORKFLOW_FILE = 'JacobPEvans/.github-ai/.github/workflows/cc-code-simplifier.yml@refs/heads/main';
+    process.env.WORKFLOW_FILE = 'JacobPEvans/.github-ai/.github/workflows/cc-post-merge-tests.yml@refs/heads/main';
     process.env.DAILY_RUN_LIMIT = '5';
 
     const now = new Date();
@@ -47,7 +47,7 @@ describe('check-daily-limit', () => {
   });
 
   it('sets should_run=false (no failure) when daily limit is reached', async () => {
-    process.env.WORKFLOW_FILE = 'JacobPEvans/.github-ai/.github/workflows/cc-code-simplifier.yml@refs/heads/main';
+    process.env.WORKFLOW_FILE = 'JacobPEvans/.github-ai/.github/workflows/cc-post-merge-tests.yml@refs/heads/main';
     process.env.DAILY_RUN_LIMIT = '3';
 
     const now = new Date();
@@ -92,7 +92,7 @@ describe('check-daily-limit', () => {
   });
 
   it('extracts workflow file name from workflow_ref', async () => {
-    process.env.WORKFLOW_FILE = 'JacobPEvans/.github-ai/.github/workflows/best-practices.yml@refs/heads/main';
+    process.env.WORKFLOW_FILE = 'JacobPEvans/.github-ai/.github/workflows/cc-post-merge-tests.yml@refs/heads/main';
     process.env.DAILY_RUN_LIMIT = '5';
 
     github.rest.actions.listWorkflowRuns.mockResolvedValue({
@@ -102,7 +102,7 @@ describe('check-daily-limit', () => {
     await run({ github, context, core });
 
     const call = github.rest.actions.listWorkflowRuns.mock.calls[0][0];
-    expect(call.workflow_id).toBe('best-practices.yml');
+    expect(call.workflow_id).toBe('cc-post-merge-tests.yml');
   });
 
   it('defaults to limit of 5 when DAILY_RUN_LIMIT is not set', async () => {

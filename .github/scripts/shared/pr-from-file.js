@@ -1,7 +1,6 @@
 // Open a PR from Claude's working-tree edits + a Claude-authored PR description.
 //
-// For write-workflows that aren't issue-driven (code-simplifier, next-steps,
-// post-merge-*): Claude edits files and writes its PR title (first line) + body
+// For write-workflows that aren't issue-driven (post-merge-*): Claude edits files and writes its PR title (first line) + body
 // (rest) to a file (default `.claude-pr.md`). This step opens the PR via the
 // shared verified-commit helper (App-token createCommitOnBranch → GitHub-VERIFIED)
 // and excludes the PR-description file from the commit. No file → Claude declined,

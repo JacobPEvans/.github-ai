@@ -4,7 +4,7 @@
 
 Used by most workflows. Static prompt, least-privilege agent access.
 
-**Workflows**: issue-triage, issue-hygiene, issue-sweeper, best-practices, next-steps (scheduled)
+**Workflows**: issue-triage
 
 **Key elements**:
 
@@ -93,7 +93,7 @@ The prompt file uses `${MERGE_SHA}` and `${REPO_FULL_NAME}` as placeholders.
 
 Used by workflows with a pre-check job that decides whether to run the expensive Claude step.
 
-**Workflows**: best-practices (check-recent-activity), post-merge-docs-review (check-relevance), post-merge-tests (check-test-infra),
+**Workflows**: post-merge-docs-review (check-relevance), post-merge-tests (check-test-infra),
 issue-resolver (eligibility check), cc-dep-review (eligibility check), cc-release-notes (head-SHA dedup)
 
 **Structure**: Two jobs — a lightweight gating job followed by the Claude job that only runs if the gate passes:
@@ -121,7 +121,6 @@ Used when workflow logic exceeds the 5-line inline threshold.
 
 **Workflows and their extracted scripts**:
 
-- best-practices: `check-recent-activity.js`
 - post-merge-docs-review: `check-docs-relevance.js`
 - post-merge-tests: `check-test-infra.js`
 - issue-resolver: `check-eligibility.js`

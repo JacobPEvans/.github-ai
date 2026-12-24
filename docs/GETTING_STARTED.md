@@ -196,95 +196,11 @@ See [docs/patterns/dispatch.md — Post-Merge Dispatch Pattern](patterns/dispatc
 
 ---
 
-### Scheduled Workflows
-
-These are typically called with `schedule:` and `workflow_dispatch:`.
-
-#### `best-practices.yml`
-
-Weekly audit creating actionable recommendations. Gate: skips if no recent human activity.
-
-```yaml
-on:
-  schedule:
-    - cron: "0 3 * * 3"    # Wed 3am UTC
-  workflow_dispatch:
-permissions:
-  actions: read # daily run limit check lists workflow runs
-  contents: read
-  issues: write
-  pull-requests: read
-```
-
-#### `cc-code-simplifier.yml`
-
-Simplifies recently changed code for clarity and maintainability (preserving functionality); opens a PR.
-
-```yaml
-on:
-  schedule:
-    - cron: "0 4 * * *"    # Daily 4am UTC
-  workflow_dispatch:
-permissions:
-  actions: read # daily run limit check lists workflow runs
-  contents: write
-  pull-requests: write
-```
-
-#### `issue-hygiene.yml`
-
-Weekly duplicate detection, links merged PRs.
-
-```yaml
-on:
-  schedule:
-    - cron: "0 7 * * 1"    # Mon 7am UTC
-  workflow_dispatch:
-permissions:
-  contents: read
-  issues: write
-  pull-requests: read
-```
-
-#### `issue-sweeper.yml`
-
-Weekly scan of open issues, closes resolved ones.
-
-```yaml
-on:
-  schedule:
-    - cron: "0 6 * * 1"    # Mon 6am UTC
-  workflow_dispatch:
-permissions:
-  contents: read
-  issues: write
-  pull-requests: read
-```
-
-#### `cc-next-steps.yml`
-
-Daily momentum analyzer, creates issues or PRs with suggested next actions.
-
-```yaml
-on:
-  schedule:
-    - cron: "0 5 * * *"    # Daily 5am UTC
-  workflow_dispatch:
-permissions:
-  actions: read # daily run limit check lists workflow runs
-  contents: write
-  issues: write
-  pull-requests: write
-```
-
----
-
 ## Verifying Deployment
 
 After adding callers to your repo, use the verification runbook at [VERIFICATION.md](VERIFICATION.md)
 or run the e2e test script:
 
 ```bash
-bash .github/scripts/verification/e2e-test.sh check-scheduled
 bash .github/scripts/verification/e2e-test.sh issue-lifecycle JacobPEvans/my-repo
 ```

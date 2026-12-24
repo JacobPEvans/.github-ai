@@ -30,9 +30,8 @@ test('finds the reusable workflows whose daily-limit check needs actions: read',
   const names = reusables
     .filter(([, workflow]) => Object.values(workflow.jobs ?? {}).some(callsActionsApi))
     .map(([name]) => name);
-  expect(names).toContain('cc-next-steps.yml');
-  expect(names).toContain('cc-code-simplifier.yml');
-  expect(names).toContain('best-practices.yml');
+  expect(names).toContain('cc-post-merge-docs-review.yml');
+  expect(names).toContain('cc-post-merge-tests.yml');
 });
 
 // OpenBao roles bind verdict.yml and policy-gate.yml. The OIDC gate entry grants

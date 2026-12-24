@@ -19,7 +19,4 @@ const noModelBots = ['renovate[bot]', RELEASE_BOT];
 // Configurable per-workflow via PR_DAILY_CEILING env var in check-pr-ceiling.js.
 const PR_DAILY_CEILING = 5;
 
-// Daily ceiling for bot-created issues (prevents automation loops).
-const ISSUE_DAILY_CEILING = 5;
-
-module.exports = { dependencyBots, RELEASE_BOT, automationBots, noModelBots, PR_DAILY_CEILING, ISSUE_DAILY_CEILING };
+module.exports = { dependencyBots, RELEASE_BOT, automationBots, noModelBots, PR_DAILY_CEILING };

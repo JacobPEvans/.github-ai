@@ -151,35 +151,6 @@ gh api -X DELETE repos/JacobPEvans/terraform-proxmox/git/refs/heads/test/ci-fix-
 
 ---
 
-## Test E: Scheduled Workflows
-
-These fire on cron — verify by checking the most recent run after deployment.
-
-| Workflow | Schedule | Check Command |
-| ---------- | ---------- | --------------- |
-| Best Practices Recommender | Wed 3am UTC | `gh run list --workflow "Best Practices Recommender"` |
-| cc-Code Simplifier | Daily 4am UTC | `gh run list --workflow "cc-Code Simplifier"` |
-| cc-Next Steps | Daily 5am UTC | `gh run list --workflow "cc-Next Steps"` |
-| Issue Sweeper | Mon 6am UTC | `gh run list --workflow "Issue Sweeper"` |
-| Issue Hygiene | Mon 7am UTC | `gh run list --workflow "Issue Hygiene"` |
-
-Run across each consumer repo:
-
-```bash
-for REPO in JacobPEvans/nix JacobPEvans/terraform-proxmox JacobPEvans/ansible-proxmox-apps; do
-  for WF in "Best Practices Recommender" "cc-Code Simplifier" "cc-Next Steps" "Issue Sweeper" "Issue Hygiene"; do
-    echo "=== $REPO / $WF ==="
-    gh run list --repo "$REPO" --workflow "$WF" --limit 1 \
-      --json status,conclusion,createdAt,url 2>/dev/null || echo "Not found"
-  done
-done
-```
-
-**Pass condition**: `conclusion != "failure"`. Any result other than "failure" confirms the migration worked
-(the old failure mode was "Invalid API key" at 0 tokens — ANY different result is a win).
-
----
-
 ## Summary
 
 | Test | Workflows | Pass Condition |
@@ -187,8 +158,5 @@ done
 | A: Issue Lifecycle | issue-triage, issue-resolver | Labels applied, PR created |
 | C: Post-Merge | post-merge-docs-review, post-merge-tests | Runs triggered (gate jobs execute) |
 | D: CI Fix | ci-fix | Run triggered, fix attempted |
-| E: Scheduled (next run) | best-practices, code-simplifier, next-steps, issue-sweeper, issue-hygiene | conclusion != failure |
-
-**Total**: 10 of 13 workflows verified via real triggers.
 
 ---

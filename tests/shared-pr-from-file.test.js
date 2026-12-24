@@ -50,7 +50,7 @@ describe('pr-from-file', () => {
     context = createMockContext();
     dir = initRepo();
     github = makeGithub();
-    process.env.PR_BRANCH = 'claude/code-simplifier-123';
+    process.env.PR_BRANCH = 'claude/post-merge-tests-123';
     process.env.BASE_BRANCH = 'main';
     delete process.env.PR_FILE;
   });
@@ -65,7 +65,7 @@ describe('pr-from-file', () => {
 
     const pr = github.rest.pulls.create.mock.calls[0][0];
     expect(pr.title).toBe('refactor: simplify a.txt');
-    expect(pr.head).toBe('claude/code-simplifier-123');
+    expect(pr.head).toBe('claude/post-merge-tests-123');
     expect(pr.body).toContain('Collapsed duplicate lines.');
     expect(pr.body).toContain('AI Provenance');
     // the PR-description file must NOT be committed
