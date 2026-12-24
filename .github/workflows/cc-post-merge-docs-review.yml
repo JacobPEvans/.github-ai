@@ -130,7 +130,7 @@ jobs:
     if: github.event_name != 'push'
     name: Check daily run limit
     runs-on: ${{ inputs.runner_label || 'ubuntu-24.04' }}
-    timeout-minutes: ${{ github.event_name == 'pull_request' && 5 || 30 }}
+    timeout-minutes: 2
     permissions:
       actions: read
     outputs:

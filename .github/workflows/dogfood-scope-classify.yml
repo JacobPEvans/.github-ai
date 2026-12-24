@@ -13,7 +13,7 @@ jobs:
   # client, no network call and no TYPESAFE_API_KEY needed.
   test:
     runs-on: ubuntu-26.04
-    timeout-minutes: ${{ github.event_name == 'pull_request' && 5 || 30 }}
+    timeout-minutes: 2
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:

@@ -99,7 +99,7 @@ jobs:
   check-eligibility:
     name: Check eligibility
     runs-on: ${{ inputs.runner_label || 'ubuntu-24.04' }}
-    timeout-minutes: ${{ github.event_name == 'pull_request' && 5 || 30 }}
+    timeout-minutes: 2
     permissions:
       contents: read
       pull-requests: read
@@ -136,7 +136,7 @@ jobs:
     needs: check-eligibility
     if: needs.check-eligibility.outputs.should_run == 'true'
     runs-on: ${{ inputs.runner_label || 'ubuntu-24.04' }}
-    timeout-minutes: ${{ github.event_name == 'pull_request' && 5 || 30 }}
+    timeout-minutes: 2
     permissions:
       contents: read
       pull-requests: write
@@ -157,7 +157,7 @@ jobs:
     permissions:
       contents: read
       pull-requests: read
-    timeout-minutes: ${{ github.event_name == 'pull_request' && 5 || 30 }}
+    timeout-minutes: 5 # the agent step inside may take 3
     env:
       CLAUDE_CODE_MAX_OUTPUT_TOKENS: "4096"
     outputs:
@@ -233,13 +233,17 @@ jobs:
           if [ -n "$GATEWAY_CLASS" ] || [ -f .claude-dep-review.md ]; then
             echo "time_bound=false" >> "$GITHUB_OUTPUT"
           elif [ -n "$EXECUTION_FILE" ] && [ -r "$EXECUTION_FILE" ] && [ "$(jq -r '[.[] | select(.type == "result")][-1].subtype // empty' "$EXECUTION_FILE" 2>/dev/null || true)" = 'error_max_turns' ]; then
-            echo "time_bound=true" >> "$GITHUB_OUTPUT"
-            echo "deadline_class=agent-max-turns" >> "$GITHUB_OUTPUT"
-            echo "check_summary=bound reached (max turns): no review produced" >> "$GITHUB_OUTPUT"
+            {
+              echo "time_bound=true"
+              echo "deadline_class=agent-max-turns"
+              echo "check_summary=bound reached (max turns): no review produced"
+            } >> "$GITHUB_OUTPUT"
           elif [ $(( $(date +%s) - STARTED )) -ge 180 ]; then
-            echo "time_bound=true" >> "$GITHUB_OUTPUT"
-            echo "deadline_class=agent-time-bound" >> "$GITHUB_OUTPUT"
-            echo "check_summary=time-bound: no review produced" >> "$GITHUB_OUTPUT"
+            {
+              echo "time_bound=true"
+              echo "deadline_class=agent-time-bound"
+              echo "check_summary=time-bound: no review produced"
+            } >> "$GITHUB_OUTPUT"
           else
             echo "time_bound=false" >> "$GITHUB_OUTPUT"
           fi
@@ -269,7 +273,7 @@ jobs:
     needs: [check-eligibility, review]
     if: always() && needs.review.outputs.time_bound == 'true'
     runs-on: ${{ inputs.runner_label || 'ubuntu-24.04' }}
-    timeout-minutes: ${{ github.event_name == 'pull_request' && 5 || 30 }}
+    timeout-minutes: 2
     permissions:
       contents: read
     steps:

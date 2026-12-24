@@ -123,7 +123,7 @@ jobs:
   gate:
     name: Policy gate
     runs-on: ${{ inputs.runner_label || 'self-hosted' }}
-    timeout-minutes: ${{ github.event_name == 'pull_request' && 5 || 30 }}
+    timeout-minutes: 2
     steps:
       - name: Check the rubric name
         env:

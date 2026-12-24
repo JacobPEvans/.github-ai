@@ -62,7 +62,7 @@ jobs:
   check-daily-limit:
     name: Check daily run limit
     runs-on: ${{ inputs.runner_label || 'ubuntu-24.04' }}
-    timeout-minutes: ${{ github.event_name == 'pull_request' && 5 || 30 }}
+    timeout-minutes: 2
     # Listing runs needs actions: read. Callers must grant it, or the run fails at startup.
     permissions:
       actions: read

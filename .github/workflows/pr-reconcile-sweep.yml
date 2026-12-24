@@ -28,7 +28,7 @@ jobs:
     permissions:
       contents: read
       id-token: write
-    timeout-minutes: 10
+    timeout-minutes: 5 # slowest good run 228 s
     concurrency:
       group: pr-reconcile-sweep
       cancel-in-progress: false
