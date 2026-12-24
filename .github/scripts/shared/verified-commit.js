@@ -14,7 +14,7 @@
 //   commitToBranch — commit the diff onto an EXISTING branch (e.g. cc-ci-fix).
 //   mergeToBranch  — land the diff on an existing branch as a merge commit of that
 //                    branch and the checked-out base tip (cc-conflict-fix).
-//   openPr         — create a NEW branch, commit the diff, open a PR (resolver, post-merge-*).
+//   openPr         — create a NEW branch, commit the diff, open a PR (resolver).
 const { execFileSync } = require('child_process');
 
 // execFileSync's default thrown Error carries git's real diagnostics on `.stderr`

@@ -6,7 +6,7 @@ adapter. The following patterns are shared by the reusable workflows.
 Some groups of patterns have their own page:
 
 - [Basic patterns](patterns/basics.md): standard, instruction injection, dynamic prompt, gate, extracted script
-- [Dispatch](patterns/dispatch.md): post-merge dispatch, AI dispatch
+- [Dispatch](patterns/dispatch.md): AI dispatch
 - [Utility workflows](patterns/utility.md): non-AI utility
 - [Bot guard](patterns/bot-guard.md): which bots may start an AI workflow
 - [Pull requests](patterns/pull-requests.md): review responder, scope classify
@@ -45,9 +45,9 @@ The shared PR helper's active shape is:
 
 | Shape | Helper fn | When | Used by |
 | --- | --- | --- | --- |
-| **New** branch + open a PR | `openPr` | new PR from work | `cc-issue-resolver`, `post-merge-*` (`shared/pr-from-file.js`) |
+| **New** branch + open a PR | `openPr` | new PR from work | `cc-issue-resolver` |
 
-**Workflows**: issue-resolver, post-merge-docs-review, post-merge-tests.
+**Workflows**: issue-resolver.
 
 ### Workflow shape (new-branch + PR)
 
@@ -57,8 +57,7 @@ permissions:               # job-level
   pull-requests: write
 
 steps:
-  # 1. The agent EDITS ONLY — no git-write, no gh pr/gh api writes. For non-issue
-  #    workflows it also writes its PR title (first line) + body to `.claude-pr.md`.
+  # 1. The agent EDITS ONLY — no git-write, no gh pr/gh api writes.
   - name: Run AI agent
     uses: ./.ai-workflows/.github/actions/run-ai-agent
     with:
@@ -84,7 +83,7 @@ steps:
   - name: Open PR
     uses: actions/github-script@v9
     env:
-      PR_BRANCH: claude/<workflow>-${{ github.run_id }}
+      ISSUE_NUMBER: ${{ needs.eligibility-check.outputs.issue_number }}
       WORKFLOW_NAME: ${{ github.workflow }}
       RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
       EVENT_NAME: ${{ github.event_name }}
@@ -92,21 +91,16 @@ steps:
     with:
       github-token: ${{ steps.pr-token.outputs.token }}
       script: |
-        const run = require('./.ai-workflows/.github/scripts/shared/pr-from-file.js');
+        const run = require('./.ai-workflows/.github/scripts/issue-resolver/open-pr.js');
         await run({ github, context, core });
 ```
 
-`pr-from-file.js` reads `.claude-pr.md` (title = first line, body = rest), appends the AI
-Provenance footer, and excludes that file from the commit. **No `.claude-pr.md` written →
-Claude declined → no PR** (clean no-op). Issue-driven resolution (`open-pr.js`) composes the
-title/branch from the issue instead of a file.
+`open-pr.js` composes the title and branch from the issue and appends the AI Provenance footer.
 
 ### Prompt rules for a write-workflow
 
 - Tell Claude to make the change with `Edit`/`Write`/`MultiEdit` only.
 - Tell Claude **NOT** to run git, NOT to `gh pr create`, NOT to push — the workflow commits.
-- For non-issue workflows: tell Claude to write the PR title (first line) + body to
-  `.claude-pr.md`, or to write nothing if it has no change to propose.
 
 ---
 
@@ -114,7 +108,7 @@ title/branch from the issue instead of a file.
 
 All PR-creating workflows attach a standardized provenance footer to every PR body so AI-created PRs are fully self-documenting.
 
-**Workflows**: post-merge-docs-review, post-merge-tests, issue-resolver
+**Workflows**: issue-resolver
 
 **How it works**: Five env vars are passed to `render-prompt.sh` on the render step.
 The prompt template includes a footer instruction using `${VAR}` placeholders, which `envsubst` expands at render time.
@@ -157,7 +151,7 @@ that file to a fresh publisher job, where `actions/github-script` runs
 `.github/scripts/shared/sticky-comment.js` with write permission:
 
 - `BODY_FILE`: the file Claude wrote; missing/empty file → Claude declined →
-  clean no-op (mirrors `pr-from-file.js`).
+  clean no-op.
 - `MARKER_MATCH`: stable HTML-comment prefix identifying the workflow's
   comment (e.g. `<!-- cc-dep-review -->`); also doubles as the gate's dedup
   marker.

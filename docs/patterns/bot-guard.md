@@ -80,20 +80,3 @@ Defense in depth: a native `actions/dependency-review-action` job is authoritati
 closed on vulnerable/transitive deps, AI-independent); the Claude reviewer is one added,
 advisory-only signal that applies a `risk:*` label and posts one sticky comment — it has
 no merge or auto-merge authority of any kind.
-
-## Layer 4: Post-merge commit-author check (JS scripts)
-
-For post-merge workflows (push→dispatch pattern), `github.actor` in the re-dispatched `workflow_dispatch` run is
-`github-actions[bot]` — not the original merger. The gate scripts (`check-docs-relevance.js`, `check-test-infra.js`)
-instead check the **commit author** via the GitHub API and early-return when it matches a dependency bot.
-
-```javascript
-const authorLogin = commit.author?.login || '';
-const { automationBots } = require('../shared/constants.js');
-// ...
-if (automationBots.includes(authorLogin)) {
-  core.setOutput('is_relevant', 'false');
-  core.info(`Commit authored by ${authorLogin} — skipping`);
-  return;
-}
-```

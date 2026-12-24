@@ -164,36 +164,6 @@ The run opens nothing for a pull request that is not open or not conflicted, a f
 or anything under `.github/`. The commit token comes from OpenBao through OIDC, so the caller grants
 `id-token: write`.
 
-#### `cc-post-merge-docs-review.yml`
-
-Triggered via the dispatch pattern — consumer caller listens on `push: branches: [main]` and re-dispatches as `workflow_dispatch`.
-The common provider-neutral contract retains the existing dispatch boundary.
-
-```yaml
-# Required permissions for the dispatch pattern
-permissions:
-  actions: write   # required for gh workflow run
-  contents: write
-  pull-requests: write
-```
-
-See [docs/patterns/dispatch.md — Post-Merge Dispatch Pattern](patterns/dispatch.md#post-merge-dispatch-pattern) for the full two-job consumer caller template.
-
-#### `cc-post-merge-tests.yml`
-
-Triggered via the dispatch pattern — consumer caller listens on `push: branches: [main]` and re-dispatches as `workflow_dispatch`.
-The common provider-neutral contract retains the existing dispatch boundary.
-
-```yaml
-# Required permissions for the dispatch pattern
-permissions:
-  actions: write   # required for gh workflow run
-  contents: write
-  pull-requests: write
-```
-
-See [docs/patterns/dispatch.md — Post-Merge Dispatch Pattern](patterns/dispatch.md#post-merge-dispatch-pattern) for the full two-job consumer caller template.
-
 ---
 
 ## Verifying Deployment

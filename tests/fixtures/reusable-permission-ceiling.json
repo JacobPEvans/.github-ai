@@ -31,16 +31,6 @@
     "issues": "write",
     "pull-requests": "read"
   },
-  "cc-post-merge-docs-review.yml": {
-    "actions": "write",
-    "contents": "write",
-    "pull-requests": "write"
-  },
-  "cc-post-merge-tests.yml": {
-    "actions": "write",
-    "contents": "write",
-    "pull-requests": "write"
-  },
   "cc-pr-review-responder.yml": {
     "contents": "read",
     "id-token": "write"
@@ -72,11 +62,6 @@
     "pull-requests": "write"
   },
   "policy-gate.yml": {},
-  "post-merge-docs-review.yml": {
-    "actions": "read",
-    "contents": "write",
-    "pull-requests": "write"
-  },
   "pr-agent.yml": {
     "contents": "read",
     "pull-requests": "write"
@@ -101,22 +86,11 @@
     "contents": "read",
     "pull-requests": "read"
   },
-  "suite-all.yml": {
-    "actions": "read",
-    "checks": "read",
-    "contents": "write",
-    "issues": "write",
-    "pull-requests": "write"
-  },
   "suite-ci.yml": {
     "actions": "read",
     "contents": "write",
     "id-token": "write",
     "issues": "write",
-    "pull-requests": "write"
-  },
-  "suite-post-merge.yml": {
-    "contents": "write",
     "pull-requests": "write"
   },
   "thread-triage.yml": {

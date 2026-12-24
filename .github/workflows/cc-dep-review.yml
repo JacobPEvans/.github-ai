@@ -23,8 +23,7 @@
 # Cost bounds are structural: consumer callers trigger on `pull_request: [opened]`
 # only, check-eligibility skips digest pins / lock-file maintenance by default and
 # all out-of-scope bump types, and a dedup marker guarantees at most one Claude run
-# per PR. No check-daily-limit job (actions:read under cross-repo workflow_call
-# causes startup_failure).
+# per PR.
 
 name: CC Dep Review
 

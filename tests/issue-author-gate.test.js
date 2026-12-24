@@ -216,21 +216,6 @@ test('issue-triage agent reads use the trusted issue reader', () => {
   expect(job.steps[agent].with.allowed_tools).not.toContain('Bash(gh search:*)');
 });
 
-const genericIssueSearchWorkflows = [
-  ['cc-post-merge-docs-review.yml', 'post-merge-docs-review'],
-  ['cc-post-merge-tests.yml', 'post-merge-tests'],
-];
-
-for (const [filename, jobName] of genericIssueSearchWorkflows) {
-  test(`${filename} does not allow generic gh search`, () => {
-    const job = workflow(filename).jobs[jobName];
-    const agent = job.steps.find(step => step.name === 'Run AI agent');
-    const allowedTools = agent.with.allowed_tools.split(',');
-
-    expect(allowedTools.filter(tool => tool.startsWith('Bash(gh search'))).toEqual([]);
-  });
-}
-
 test('cc-dep-review only allows release-by-tag API reads', () => {
   const agent = workflow('cc-dep-review.yml').jobs.review.steps.find(step => step.name === 'Run AI agent');
   const allowedTools = agent.with.allowed_tools.split(',');
