@@ -180,7 +180,7 @@ describe('reconcile', () => {
     const example = readFileSync('examples/pr-reconcile-caller.yml', 'utf8');
 
     expect(call.secrets.GH_APP_CLAUDE_BOT_PRIVATE_KEY.required).toBe(false);
-    expect(call.secrets.OPENBAO_ADDR.required).toBe(false);
+    expect(call.secrets.OPENBAO_ADDR.required).toBe(true);
     expect(call.inputs.runner_label.default).toBe('ubuntu-24.04');
     // Only the review pool or the hosted runner: a caller cannot name an arbitrary runner label.
     expect(workflow.jobs.reconcile['runs-on']).toBe("${{ inputs.runner_label == 'review' && 'review' || 'ubuntu-24.04' }}");

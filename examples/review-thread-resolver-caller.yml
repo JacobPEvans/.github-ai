@@ -2,11 +2,11 @@
 #
 # Resolves stale and failed bot review threads on PR events.
 #
-# Permissions are job-scoped, and the job uses its own token, so no secret is
-# passed. contents: write is required by the resolveReviewThread GraphQL
-# mutation. No concurrency block on
-# purpose: a caller sharing the reusable workflow's exact concurrency group
-# causes an opaque 0-job startup_failure.
+# Permissions are job-scoped. The reusable job runs with the default
+# GITHUB_TOKEN, so this caller passes no secret. contents: write is required by
+# the resolveReviewThread GraphQL mutation. No concurrency block on purpose: a
+# caller sharing the reusable workflow's exact concurrency group causes an opaque
+# 0-job startup_failure.
 
 name: Review Thread Resolver
 

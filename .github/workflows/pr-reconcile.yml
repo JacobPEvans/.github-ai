@@ -51,7 +51,7 @@ on:
         description: "Not used; callers may still pass it."
         required: false
       OPENBAO_ADDR:
-        required: false
+        required: true
       PR_RECONCILE_EXCLUDE_REPOS:
         required: false
 
