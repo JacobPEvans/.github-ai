@@ -158,7 +158,7 @@ describe('reconcile', () => {
     expect(sweep).toContain('await Promise.allSettled(owners.map(sweep));');
     expect(sweep).toContain('sweepOwner: owner');
     expect(sweep).toContain('          role: pr-reconcile-sweep\n');
-    expect(sweep).toContain('/v1/github/token`');
+    expect(sweep).toContain('/v1/github-openhands/token`');
     expect(sweep).toContain("const permissions = { actions: 'write', checks: 'read', contents: 'write', pull_requests: 'write', statuses: 'write' };");
     expect(sweep).toContain('core.setSecret(token);');
     expect(sweep).toContain('github: getOctokit(token)');
@@ -187,10 +187,11 @@ describe('reconcile', () => {
     expect(workflow.permissions).toEqual({ contents: 'read' });
     expect(step('Find the OpenBao address').run).toContain('[ -n "${ACTIONS_ID_TOKEN_REQUEST_URL:-}" ] && [ -z "$SWEEP_OWNER" ]');
     expect(step('Log in to OpenBao').with).toMatchObject({ role: 'pr-reconcile', jwtGithubAudience: 'openbao', outputToken: true });
+    expect(step('Mint repository token').with.script).toContain('/v1/github-openhands/token`');
     expect(step('Mint repository token').with.script).toContain(permissions);
     // Single-repository reconcile never dispatches or reruns workflows, so it gets no actions or checks scope.
     expect(step('Mint repository token').with.script).not.toMatch(/actions:|checks:|issues:|workflows:/);
-    expect(example).toContain('uses: JacobPEvans/.github-ai/.github/workflows/pr-reconcile.yml@v2\n');
+    expect(example).toContain('uses: JacobPEvans/.github-ai/.github/workflows/pr-reconcile.yml@v4\n');
     expect(step('Mint repository token').with.script).toContain('org_name: context.repo.owner, repositories, permissions');
     expect(step('Mint repository token').with.script).toContain('core.setSecret(token);');
     for (const name of ['Log in to OpenBao', 'Mint repository token']) expect(step(name).if).toBe("steps.bao.outputs.addr != ''");
