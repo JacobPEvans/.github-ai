@@ -5,6 +5,19 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/),
 and this project adheres to [Semantic Versioning](https://semver.org/).
 
+## [4.18.0](https://github.com/JacobPEvans/.github-ai/compare/v4.17.0...v4.18.0) (2026-12-24)
+
+
+### Features
+
+* **ci:** let the thread resolver use its own account ([#508](https://github.com/JacobPEvans/.github-ai/issues/508)) ([b17ed49](https://github.com/JacobPEvans/.github-ai/commit/b17ed49aaf4cfb122e7b03cb04aa27b949334883))
+* **openhands:** publish repair commits that GitHub signs ([#511](https://github.com/JacobPEvans/.github-ai/issues/511)) ([e59a9ff](https://github.com/JacobPEvans/.github-ai/commit/e59a9fff70e9088dc0d8608d2e14ff91b95c4990))
+
+
+### Bug Fixes
+
+* **pr-reconcile:** sweep several repositories at once ([#509](https://github.com/JacobPEvans/.github-ai/issues/509)) ([d35a863](https://github.com/JacobPEvans/.github-ai/commit/d35a863f41200a1651b4a8785cc5e9f1e6c35e35))
+
 ## [4.17.0](https://github.com/JacobPEvans/.github-ai/compare/v4.16.0...v4.17.0) (2026-12-24)
 
 
