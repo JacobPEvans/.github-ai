@@ -536,10 +536,11 @@ module.exports = async function run({ github, context, core, sweepOwner = proces
   const selected = all.filter((target) => !isExcludedRepository(exclusions, target.owner, target.repo));
   const skipped = all.length - selected.length;
   if (skipped > 0) core.info(`skipped ${skipped} pull requests in excluded repositories`);
-  for (const [index, target] of selected.entries()) {
+  let deferred = 0;
+  async function visit(target) {
     if (Date.now() - started > module.exports.runBudgetMs) {
-      core.warning(`run budget reached; ${selected.length - index} pull requests deferred to the next sweep`);
-      break;
+      deferred += 1;
+      return;
     }
     try {
       events.push(await reconcile({ github, core, ...target, ciFix, merge }));
@@ -553,6 +554,15 @@ module.exports = async function run({ github, context, core, sweepOwner = proces
       events.push(event);
     }
   }
+  // Several repositories at once; one repository's pull requests stay in order, because a merge changes the others.
+  const queues = Object.values(Object.groupBy(selected, (target) => `${target.owner}/${target.repo}`));
+  async function worker() {
+    for (let queue = queues.shift(); queue; queue = queues.shift()) {
+      for (const target of queue) await visit(target);
+    }
+  }
+  await Promise.all(Array.from({ length: module.exports.parallelRepositories }, worker));
+  if (deferred) core.warning(`run budget reached; ${deferred} pull requests deferred to the next sweep`);
   const summary = [mergeSummary(events), conflictSummary(events)].filter(Boolean).join('\n');
   if (summary) await core.summary.addRaw(summary).write();
   core.setOutput('events', JSON.stringify(events));
@@ -566,3 +576,4 @@ module.exports.conflictSummary = conflictSummary;
 module.exports.retryDelayMs = 5000;
 module.exports.retryBudgetMs = 3 * 60 * 1000;
 module.exports.runBudgetMs = 4 * 60 * 1000;
+module.exports.parallelRepositories = 4;

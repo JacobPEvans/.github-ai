@@ -415,6 +415,33 @@ describe('reconcile', () => {
     expect(event.outcome).toBe('still-unknown');
   });
 
+  it('sweeps several repositories at once and keeps the order inside one', async () => {
+    delete process.env.PR_NUMBER;
+    process.env.SWEEP_OWNER = 'test-owner';
+    const gh = github(pr());
+    const url = (name) => `https://api.github.com/repos/test-owner/${name}`;
+    gh.paginate.mockResolvedValueOnce([
+      { number: 1, repository_url: url('a') }, { number: 2, repository_url: url('a') },
+      ...['b', 'c', 'd', 'e'].map((name) => ({ number: 1, repository_url: url(name) })),
+    ]);
+    const log = [];
+    let running = 0;
+    let most = 0;
+    gh.rest.pulls.get.mockImplementation(async ({ repo, pull_number: number }) => {
+      running += 1;
+      most = Math.max(most, running);
+      log.push(`start ${repo}${number}`);
+      await new Promise((resolve) => setTimeout(resolve, 5));
+      log.push(`end ${repo}${number}`);
+      running -= 1;
+      return { data: pr({ number }) };
+    });
+    const events = await run({ github: gh, context: createMockContext(), core });
+    expect(events).toHaveLength(6);
+    expect(most).toBe(4);
+    expect(log.indexOf('start a2')).toBeGreaterThan(log.indexOf('end a1'));
+  });
+
   it('defers the rest of a sweep once the run budget is spent', async () => {
     run.runBudgetMs = -1;
     delete process.env.PR_NUMBER;
