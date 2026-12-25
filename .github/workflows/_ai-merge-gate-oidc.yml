@@ -57,7 +57,7 @@ jobs:
     needs: router
     if: needs.router.outputs.passed == 'false'
     # Needs no router or OpenBao: hosted where that is free, so it does not queue behind the review pool.
-    runs-on: ${{ github.event.repository.private && 'review' || 'ubuntu-26.04' }}
+    runs-on: ${{ github.event.repository.private && contains(fromJSON('["dryvist","jpe-ansible","jpe-nix"]'), github.repository_owner) && 'review' || 'ubuntu-26.04' }}
     timeout-minutes: 2
     permissions:
       contents: read
@@ -80,7 +80,7 @@ jobs:
     name: Review router availability
     if: github.event.action != 'closed'
     # Needs no router or OpenBao: hosted where that is free, so it does not queue behind the review pool.
-    runs-on: ${{ github.event.repository.private && 'review' || 'ubuntu-26.04' }}
+    runs-on: ${{ github.event.repository.private && contains(fromJSON('["dryvist","jpe-ansible","jpe-nix"]'), github.repository_owner) && 'review' || 'ubuntu-26.04' }}
     timeout-minutes: 2
     permissions:
       checks: read
@@ -210,7 +210,7 @@ jobs:
     if: always() && needs.router.result != 'skipped'
     needs: [gitleaks, router, leak, security, semantic, size]
     # Needs no router or OpenBao: hosted where that is free, so it does not queue behind the review pool.
-    runs-on: ${{ github.event.repository.private && 'review' || 'ubuntu-26.04' }}
+    runs-on: ${{ github.event.repository.private && contains(fromJSON('["dryvist","jpe-ansible","jpe-nix"]'), github.repository_owner) && 'review' || 'ubuntu-26.04' }}
     timeout-minutes: 5
     permissions: {}
     env:
