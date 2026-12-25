@@ -173,7 +173,7 @@ describe('agent job token scope', () => {
 
   // The PR fixer scopes its credential minting to its first three setup steps; other agent jobs keep credentials separate.
   it('keeps credentials out of agent jobs except the scoped PR-fixer mint', () => {
-    const forbidden = /GH_APP_CLAUDE_BOT_PRIVATE_KEY|claude_bot_private_key|mint-check-token|create-github-app-token|github(?:-openhands)?\/token|\b(?:openhands-write|claude-write|gate-checks|openhands-workflows|pr-reconcile)/;
+    const forbidden = /GH_APP_CLAUDE_BOT_PRIVATE_KEY|claude_bot_private_key|mint-check-token|create-github-app-token|github(?:-openhands|-merge)?\/token|\b(?:openhands-write|claude-write|gate-checks|openhands-workflows|pr-reconcile)/;
     const dir = join(import.meta.dir, '../.github/workflows');
     const offenders = [];
     for (const file of readdirSync(dir).filter((name) => /\.ya?ml$/.test(name))) {
