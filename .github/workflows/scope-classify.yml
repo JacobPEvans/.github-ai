@@ -70,7 +70,7 @@ permissions:
 jobs:
   scope:
     name: Classify CI scope
-    runs-on: ubuntu-26.04
+    runs-on: ${{ github.event.repository.private && 'review' || 'ubuntu-26.04' }}
     timeout-minutes: 2
     outputs:
       ci: ${{ steps.classify.outputs.ci }}

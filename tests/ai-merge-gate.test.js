@@ -9,6 +9,12 @@ const workflow = (name) => Bun.YAML.parse(readFileSync(join('.github', 'workflow
 const frontdoor = workflow('ai-merge-gate.yml');
 const gate = workflow('_ai-merge-gate.yml');
 const guardedRunner = "${{ (!github.event.pull_request || github.event.pull_request.head.repo.full_name == github.repository) && inputs.runner_label || 'ubuntu-26.04' }}";
+const poolWhenPrivate = (hosted) => `\${{ github.event.repository.private && 'review' || '${hosted}' }}`;
+
+test('the size gate and the scope classifier take a hosted runner only in a public repository', () => {
+  expect(workflow('pr-size-gate.yml').jobs['pr-size']['runs-on']).toBe(poolWhenPrivate('ubuntu-24.04'));
+  expect(workflow('scope-classify.yml').jobs.scope['runs-on']).toBe(poolWhenPrivate('ubuntu-26.04'));
+});
 
 test('the OIDC entry is the same graph with id-token: write and the fork runner guard on review jobs', () => {
   const oidc = workflow('_ai-merge-gate-oidc.yml');
@@ -22,7 +28,8 @@ test('the OIDC entry is the same graph with id-token: write and the fork runner 
   for (const job of reviews) delete withoutIdToken[job].permissions['id-token'];
   for (const job of reviews) withoutIdToken[job].with.runner_label = '${{ inputs.runner_label }}';
   for (const job of ['gitleaks', 'router', 'gate']) {
-    expect(withoutIdToken[job]['runs-on']).toBe('ubuntu-26.04');
+    expect(withoutIdToken[job]['runs-on']).toBe(poolWhenPrivate('ubuntu-26.04'));
+    expect(gate.jobs[job]['runs-on']).toBe(poolWhenPrivate('ubuntu-24.04'));
     withoutIdToken[job]['runs-on'] = gate.jobs[job]['runs-on'];
   }
   expect(withoutIdToken).toEqual(gate.jobs);
@@ -105,7 +112,7 @@ test('the OIDC entry defaults hosted jobs to Ubuntu 26.04 and forwards runner ov
   expect(oidc.on.workflow_call.inputs.runner_label.description).toContain('ubuntu-26.04');
 
   for (const job of ['gitleaks', 'router', 'gate']) {
-    expect(oidc.jobs[job]['runs-on']).toBe('ubuntu-26.04');
+    expect(oidc.jobs[job]['runs-on']).toBe(poolWhenPrivate('ubuntu-26.04'));
   }
   for (const job of ['leak', 'security', 'semantic', 'code']) {
     expect(oidc.jobs[job].with.runner_label).toBe(guardedRunner);
@@ -115,9 +122,9 @@ test('the OIDC entry defaults hosted jobs to Ubuntu 26.04 and forwards runner ov
   expect(source).toMatch(/_ai-merge-gate-oidc\.yml@[0-9a-f]{40} # v2\.\d+\.\d+\n/);
 });
 
-test('the standard gate control jobs use hosted Ubuntu 24.04', () => {
+test('the standard gate control jobs use hosted Ubuntu 24.04 in a public repository', () => {
   for (const job of ['gitleaks', 'router', 'gate']) {
-    expect(gate.jobs[job]['runs-on']).toBe('ubuntu-24.04');
+    expect(gate.jobs[job]['runs-on']).toBe(poolWhenPrivate('ubuntu-24.04'));
   }
 });
 
