@@ -9,6 +9,12 @@ const workflow = (name) => Bun.YAML.parse(readFileSync(join('.github', 'workflow
 const frontdoor = workflow('ai-merge-gate.yml');
 const gate = workflow('_ai-merge-gate.yml');
 const guardedRunner = "${{ (!github.event.pull_request || github.event.pull_request.head.repo.full_name == github.repository) && inputs.runner_label || 'ubuntu-26.04' }}";
+const poolWhenPrivate = (hosted) => `\${{ github.event.repository.private && 'review' || '${hosted}' }}`;
+
+test('the size gate and the scope classifier take a hosted runner only in a public repository', () => {
+  expect(workflow('pr-size-gate.yml').jobs['pr-size']['runs-on']).toBe(poolWhenPrivate('ubuntu-24.04'));
+  expect(workflow('scope-classify.yml').jobs.scope['runs-on']).toBe(poolWhenPrivate('ubuntu-26.04'));
+});
 
 test('the OIDC entry is the same graph with id-token: write and the fork runner guard on review jobs', () => {
   const oidc = workflow('_ai-merge-gate-oidc.yml');
@@ -22,7 +28,8 @@ test('the OIDC entry is the same graph with id-token: write and the fork runner 
   for (const job of reviews) delete withoutIdToken[job].permissions['id-token'];
   for (const job of reviews) withoutIdToken[job].with.runner_label = '${{ inputs.runner_label }}';
   for (const job of ['gitleaks', 'router', 'gate']) {
-    expect(withoutIdToken[job]['runs-on']).toBe('ubuntu-26.04');
+    expect(withoutIdToken[job]['runs-on']).toBe(poolWhenPrivate('ubuntu-26.04'));
+    expect(gate.jobs[job]['runs-on']).toBe(poolWhenPrivate('ubuntu-24.04'));
     withoutIdToken[job]['runs-on'] = gate.jobs[job]['runs-on'];
   }
   expect(withoutIdToken).toEqual(gate.jobs);
@@ -105,7 +112,7 @@ test('the OIDC entry defaults hosted jobs to Ubuntu 26.04 and forwards runner ov
   expect(oidc.on.workflow_call.inputs.runner_label.description).toContain('ubuntu-26.04');
 
   for (const job of ['gitleaks', 'router', 'gate']) {
-    expect(oidc.jobs[job]['runs-on']).toBe('ubuntu-26.04');
+    expect(oidc.jobs[job]['runs-on']).toBe(poolWhenPrivate('ubuntu-26.04'));
   }
   for (const job of ['leak', 'security', 'semantic', 'code']) {
     expect(oidc.jobs[job].with.runner_label).toBe(guardedRunner);
@@ -115,9 +122,9 @@ test('the OIDC entry defaults hosted jobs to Ubuntu 26.04 and forwards runner ov
   expect(source).toMatch(/_ai-merge-gate-oidc\.yml@[0-9a-f]{40} # v2\.\d+\.\d+\n/);
 });
 
-test('the standard gate control jobs use hosted Ubuntu 24.04', () => {
+test('the standard gate control jobs use hosted Ubuntu 24.04 in a public repository', () => {
   for (const job of ['gitleaks', 'router', 'gate']) {
-    expect(gate.jobs[job]['runs-on']).toBe('ubuntu-24.04');
+    expect(gate.jobs[job]['runs-on']).toBe(poolWhenPrivate('ubuntu-24.04'));
   }
 });
 
@@ -193,6 +200,46 @@ test('the final check always runs and passes only when every required review pas
     });
     expect(result.status, scenario.name).toBe(scenario.exit_code);
   }
+});
+
+test('the size gate labels by counted lines, replaces the old size label and fails only above the limit', () => {
+  const step = workflow('pr-size-gate.yml').jobs['pr-size'].steps[0];
+  const dir = mkdtempSync(join(tmpdir(), 'pr-size-'));
+  // Answers a read from FILES or LABELS through jq, and logs every write.
+  writeFileSync(join(dir, 'gh'), `#!/bin/bash
+case "$*" in
+  *DELETE*|*labels\\[\\]*|*comments*) echo "$*" >> "$WRITES" ;;
+  *files*) jq -r "\${@: -1}" <<< "$FILES" ;;
+  *) jq -r "\${@: -1}" <<< "$LABELS" ;;
+esac
+`, { mode: 0o755 });
+  const file = (filename, changes, status = 'modified') => ({ filename, changes, status });
+  const ignored = ['bun.lock', 'a/package-lock.json', 'CHANGELOG.md', '.claude/skills/x/SKILL.md', 'a/dist/b.js', 'vendor/c.go']
+    .map((name) => file(name, 5000));
+  for (const [files, size, status] of [
+    [[...ignored, file('gone.js', 5000, 'removed'), file('a.js', 9)], 'size/xs', 0],
+    [[file('a.js', 10)], 'size/s', 0],
+    [[file('a.js', 499)], 'size/m', 0],
+    [[file('a.js', 500), file('distance/b.js', 499)], 'size/l', 0],
+    [[file('a.js', 1000)], 'size/xl', 1],
+  ]) {
+    const writes = join(dir, 'writes');
+    writeFileSync(writes, '');
+    const result = spawnSync('/bin/bash', ['-c', step.run], {
+      encoding: 'utf8',
+      env: {
+        PATH: `${dir}:${process.env.PATH}`, PR: 'pr', ISSUE: 'issue', IGNORE: step.env.IGNORE, MESSAGE: 'split it',
+        WRITES: writes, FILES: JSON.stringify(files), LABELS: JSON.stringify([{ name: 'bug' }, { name: 'size/m' }]),
+      },
+    });
+    expect(result.status, result.stderr).toBe(status);
+    const log = readFileSync(writes, 'utf8');
+    expect(log).toContain(`labels[]=${size} `);
+    expect(log.includes('DELETE issue/labels/size%2Fm')).toBe(size !== 'size/m');
+    expect(log.includes('body=split it')).toBe(status === 1);
+    expect(log).not.toContain('bug');
+  }
+  rmSync(dir, { recursive: true });
 });
 
 test('the size gate skips same-repository promotions from develop or promote/<version> into main', () => {

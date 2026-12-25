@@ -70,7 +70,7 @@ permissions:
 jobs:
   scope:
     name: Classify CI scope
-    runs-on: ubuntu-26.04
+    runs-on: ${{ github.event.repository.private && 'review' || 'ubuntu-26.04' }}
     timeout-minutes: 2
     outputs:
       ci: ${{ steps.classify.outputs.ci }}
@@ -100,9 +100,12 @@ jobs:
 
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7
         with:
-          python-version: "3.15"
+          python-version: "3.14" # in the image of our own runners
 
-      - run: pip install -r scripts/requirements-scope-classify.txt
+      # Into the temporary directory of the job, which our own runners keep in memory.
+      - run: pip install --target "$TMPDIR/deps" -r scripts/requirements-scope-classify.txt
+        env:
+          TMPDIR: ${{ runner.temp }}
 
       # No continue-on-error: the script never raises past main() (every
       # failure resolves to a written full/fallback decision), so if this
@@ -113,6 +116,7 @@ jobs:
       - name: Classify CI scope
         id: classify
         env:
+          PYTHONPATH: ${{ runner.temp }}/deps
           GITHUB_TOKEN: ${{ github.token }}
           TYPESAFE_API_KEY: ${{ secrets.TYPESAFE_API_KEY }}
           EVENT_NAME: ${{ github.event_name }}
