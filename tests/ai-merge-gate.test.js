@@ -9,7 +9,7 @@ const workflow = (name) => Bun.YAML.parse(readFileSync(join('.github', 'workflow
 const frontdoor = workflow('ai-merge-gate.yml');
 const gate = workflow('_ai-merge-gate.yml');
 const guardedRunner = "${{ (!github.event.pull_request || github.event.pull_request.head.repo.full_name == github.repository) && inputs.runner_label || 'ubuntu-26.04' }}";
-const poolWhenPrivate = (hosted) => `\${{ github.event.repository.private && 'review' || '${hosted}' }}`;
+const poolWhenPrivate = (hosted) => `\${{ github.event.repository.private && contains(fromJSON('["dryvist","jpe-ansible","jpe-nix"]'), github.repository_owner) && 'review' || '${hosted}' }}`;
 
 test('the size gate and the scope classifier take a hosted runner only in a public repository', () => {
   expect(workflow('pr-size-gate.yml').jobs['pr-size']['runs-on']).toBe(poolWhenPrivate('ubuntu-24.04'));
