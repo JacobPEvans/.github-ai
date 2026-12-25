@@ -46,10 +46,7 @@ on:
           the highlights agent is unavailable. Optional: skipped when absent.
         required: false
       GH_APP_CLAUDE_BOT_PRIVATE_KEY:
-        description: >-
-          Private key of the Claude bot App. Mints the token that posts the
-          failed check run when the agent hits the deadline. Without it the
-          job still fails, and names the missing key.
+        description: Not used. Accepted so that callers which pass it stay valid.
         required: false
 
 permissions:

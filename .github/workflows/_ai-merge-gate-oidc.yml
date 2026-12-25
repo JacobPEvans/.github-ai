@@ -34,7 +34,7 @@ on:
         description: Optional base URL for policy-gate override audit notices.
         required: false
       GH_APP_CLAUDE_BOT_PRIVATE_KEY:
-        description: Private key used by policy-gate to publish review checks.
+        description: Not used. Accepted so that callers which pass it stay valid.
         required: false
       GITLEAKS_LICENSE_KEY:
         description: Org gitleaks-action license key; the scan fails closed without it.
