@@ -534,6 +534,26 @@ describe('reconcile', () => {
     expect(event).toMatchObject({ outcome: 'ci-fix-dispatched' });
   });
 
+  it.each([
+    ['openhands/vikunja-12-fix', 0, 'noop'],
+    ['openhands/fix', 1, 'ci-fix-dispatched'],
+  ])('leaves the CI fix of a coding loop branch to the loop: %s', async (ref, dispatches, outcome) => {
+    process.env.CI_FIX_WORKFLOW = 'openhands-ci-fix.yml';
+    const gh = github(pr({ head: { ...pr().head, ref } }));
+    gh.paginate.mockResolvedValueOnce([checkRun()]);
+    const [event] = await run({ github: gh, context: createMockContext(), core });
+    expect(gh.rest.actions.createWorkflowDispatch).toHaveBeenCalledTimes(dispatches);
+    expect(event).toMatchObject({ action: 'ci-fix', outcome });
+  });
+
+  it('still re-runs a failed check once on a coding loop branch', async () => {
+    process.env.CI_FIX_WORKFLOW = 'openhands-ci-fix.yml';
+    const gh = github(pr({ head: { ...pr().head, ref: 'openhands/vikunja-12-fix' } }), { statuses: [] });
+    gh.paginate.mockResolvedValueOnce([checkRun()]);
+    const [event] = await run({ github: gh, context: createMockContext(), core });
+    expect(event).toMatchObject({ action: 'ci-fix', outcome: 'rerun' });
+  });
+
   it('waits while a check run is not completed', async () => {
     process.env.CI_FIX_WORKFLOW = 'openhands-ci-fix.yml';
     const gh = github(pr());
@@ -1033,6 +1053,13 @@ describe('conflict fix', () => {
       expect(next.rest.actions.createWorkflowDispatch).toHaveBeenCalledTimes(1);
     });
   }
+
+  it('leaves the conflict of a coding loop branch to the loop', async () => {
+    const gh = conflictGithub(dirty({ head: { ...pr().head, ref: 'openhands/vikunja-12-fix' } }));
+    const [event] = await run({ github: gh, context: createMockContext(), core });
+    expect(gh.rest.actions.createWorkflowDispatch).not.toHaveBeenCalled();
+    expect(event.conflict).toEqual({ outcome: 'conflict-skip', reason: 'coding loop' });
+  });
 
   it('does nothing for a held, Renovate or promotion conflict or without a CI fix workflow', async () => {
     const cases = [
