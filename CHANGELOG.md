@@ -5,6 +5,18 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/),
 and this project adheres to [Semantic Versioning](https://semver.org/).
 
+## [4.19.0](https://github.com/JacobPEvans/.github-ai/compare/v4.18.0...v4.19.0) (2026-12-25)
+
+
+### Features
+
+* **ci:** remove the shared agent jobs nobody uses ([#515](https://github.com/JacobPEvans/.github-ai/issues/515)) ([3435e59](https://github.com/JacobPEvans/.github-ai/commit/3435e59ec73dc7bf28b76eaa7a3ba6fb8b37b618))
+
+
+### Bug Fixes
+
+* **ci:** remove workflows that nothing uses ([#513](https://github.com/JacobPEvans/.github-ai/issues/513)) ([8d329f3](https://github.com/JacobPEvans/.github-ai/commit/8d329f3b91d93d94715b37bb570278516fb3d7e6))
+
 ## [4.18.0](https://github.com/JacobPEvans/.github-ai/compare/v4.17.0...v4.18.0) (2026-12-24)
 
 
