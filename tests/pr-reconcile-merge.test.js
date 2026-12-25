@@ -145,6 +145,7 @@ describe('sweep merge', () => {
     ['agent-branch', pr({ head: { ref: 'agent/fix', sha: 'head1', repo: { full_name: 'test-owner/test-repo' } } }), {}],
     ['agent-author', pr({ user: { login: 'jacobs-agent-smith[bot]', type: 'Bot' } }), {}],
     ['agent-author', pr({ user: { login: 'openhands[bot]', type: 'Bot' } }), {}],
+    ['agent-author', pr({ user: { login: 'jacobpevans-openhands[bot]', type: 'Bot' } }), {}],
     ['renovate-soak', pr({ head: { ref: 'renovate/lock-file-maintenance', sha: 'head1', repo: { full_name: 'test-owner/test-repo' } } }), {}],
     ['promotion', promotion({ head: { ref: 'develop', sha: 'head1', repo: { full_name: 'test-owner/test-repo' } } }), {}],
     ['stacked:fix/base', pr({ base: { ref: 'fix/base', repo: { full_name: 'test-owner/test-repo', default_branch: 'main' } } }), {}],
