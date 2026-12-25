@@ -30,7 +30,7 @@ on:
         description: Optional base URL for policy-gate override audit notices.
         required: false
       GH_APP_CLAUDE_BOT_PRIVATE_KEY:
-        description: Private key used by policy-gate to publish review checks.
+        description: Not used. Accepted so that callers which pass it stay valid.
         required: false
       GITLEAKS_LICENSE_KEY:
         description: Org gitleaks-action license key; the scan fails closed without it.
@@ -131,7 +131,6 @@ jobs:
       LLM_ROUTER_BASE_URL: ${{ secrets.LLM_ROUTER_BASE_URL }}
       LLM_ROUTER_API_KEY: ${{ secrets.LLM_ROUTER_API_KEY }}
       NTFY_BASE_URL: ${{ secrets.NTFY_BASE_URL }}
-      GH_APP_CLAUDE_BOT_PRIVATE_KEY: ${{ secrets.GH_APP_CLAUDE_BOT_PRIVATE_KEY }}
 
   security:
     name: Security review
@@ -151,7 +150,6 @@ jobs:
       LLM_ROUTER_BASE_URL: ${{ secrets.LLM_ROUTER_BASE_URL }}
       LLM_ROUTER_API_KEY: ${{ secrets.LLM_ROUTER_API_KEY }}
       NTFY_BASE_URL: ${{ secrets.NTFY_BASE_URL }}
-      GH_APP_CLAUDE_BOT_PRIVATE_KEY: ${{ secrets.GH_APP_CLAUDE_BOT_PRIVATE_KEY }}
 
   semantic:
     name: Semantic review
@@ -170,7 +168,6 @@ jobs:
       LLM_ROUTER_BASE_URL: ${{ secrets.LLM_ROUTER_BASE_URL }}
       LLM_ROUTER_API_KEY: ${{ secrets.LLM_ROUTER_API_KEY }}
       NTFY_BASE_URL: ${{ secrets.NTFY_BASE_URL }}
-      GH_APP_CLAUDE_BOT_PRIVATE_KEY: ${{ secrets.GH_APP_CLAUDE_BOT_PRIVATE_KEY }}
 
   # Advisory: posts its comment and check, never fails, and the final check does not wait for it.
   code:
@@ -190,7 +187,6 @@ jobs:
       LLM_ROUTER_BASE_URL: ${{ secrets.LLM_ROUTER_BASE_URL }}
       LLM_ROUTER_API_KEY: ${{ secrets.LLM_ROUTER_API_KEY }}
       NTFY_BASE_URL: ${{ secrets.NTFY_BASE_URL }}
-      GH_APP_CLAUDE_BOT_PRIVATE_KEY: ${{ secrets.GH_APP_CLAUDE_BOT_PRIVATE_KEY }}
 
   size:
     name: PR size
@@ -207,9 +203,7 @@ jobs:
     # Needs no router or OpenBao: a hosted runner keeps it from queueing behind the self-hosted review pool.
     runs-on: ubuntu-24.04
     timeout-minutes: 5
-    permissions:
-      checks: read
-      contents: read
+    permissions: {}
     env:
       PASSED: ${{ needs.router.outputs.passed }}
       REPO_PRIVATE: ${{ github.event.repository.private }}
@@ -218,28 +212,7 @@ jobs:
       SECURITY_RESULT: ${{ needs.security.result }}
       SEMANTIC_RESULT: ${{ needs.semantic.result }}
       SIZE_RESULT: ${{ needs.size.result }}
-      GH_TOKEN: ${{ github.token }}
-      HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
     steps:
-      - name: Verify Copilot agent checks
-        run: |
-          # The API occasionally returns a transient HTML error page; piping it
-          # straight into --jq crashed the gate (false-negative merge block).
-          # Retry with backoff and require a numeric answer before judging.
-          for i in 1 2 3; do
-            FAILED=$(gh api "repos/${{ github.repository }}/commits/${HEAD_SHA}/check-runs" \
-              --jq '[.check_runs[] | select(.app.slug | test("copilot"; "i")) | select(.conclusion == "failure" or .conclusion == "timed_out")] | length') && break
-            sleep $((i * 5))
-          done
-          if ! [[ "$FAILED" =~ ^[0-9]+$ ]]; then
-            echo "::error::check-runs API unreadable after retries"
-            exit 1
-          fi
-          echo "Copilot agent failures: $FAILED"
-          if [ "$FAILED" -gt "0" ]; then
-            echo "::error::$FAILED Copilot agent check(s) failed"
-            exit 1
-          fi
       - name: Enforce scan and review conclusions
         run: |
           set -euo pipefail

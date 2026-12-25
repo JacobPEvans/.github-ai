@@ -8,9 +8,6 @@ It **never edits a file**. The output is a job summary, a `docs-drift.md`
 artifact, and — when the push came from a merged pull request — one sticky
 comment on that pull request so the author sees it while the change is fresh.
 
-Drift detection is a read-only question a small model answers, so it does not
-need a coding agent.
-
 ## Failure contract
 
 Not advisory. If the router is unreachable the job fails, releasing the

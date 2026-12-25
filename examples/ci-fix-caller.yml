@@ -1,4 +1,4 @@
-# Canonical CI-fix caller for JacobPEvans/.github-ai cc-ci-fix-oidc.yml
+# Canonical CI-fix caller for JacobPEvans/.github-ai cc-ci-fix.yml
 #
 # Copy this file unchanged to .github/workflows/ci-fix.yml in every repository.
 # The PR Reconcile sweep dispatches it once per head commit of a pull request
@@ -15,8 +15,8 @@
 #   - var CI_FIX_EXTRA_TOOLS   extra allowed tools, e.g. Bash(ansible-lint:*)
 #
 # Secrets (repository or organization): LLM_ROUTER_BASE_URL, LLM_ROUTER_API_KEY,
-# OPENBAO_ADDR. The publisher reads its commit token from OpenBao through GitHub
-# OIDC, so the caller passes no App key.
+# OPENBAO_ADDR. The job reads its write token from OpenBao through GitHub OIDC,
+# so the caller passes no App key.
 
 name: CI Fix
 
@@ -32,19 +32,15 @@ on:
         required: true
         type: string
 
-# The called workflow's jobs request exactly these scopes (fix commit, pull
-# request comment through the issues API, run logs, the OpenBao commit token
-# through GitHub OIDC); a caller that grants less fails at graph validation.
+# The called workflow requests exactly these scopes: it reads the code and mints
+# its own write token. A caller that grants less fails at graph validation.
 permissions:
-  actions: read
-  contents: write
+  contents: read
   id-token: write
-  issues: write
-  pull-requests: write
 
 jobs:
   fix:
-    uses: JacobPEvans/.github-ai/.github/workflows/cc-ci-fix-oidc.yml@v2
+    uses: JacobPEvans/.github-ai/.github/workflows/cc-ci-fix.yml@v4
     secrets:
       LLM_ROUTER_BASE_URL: ${{ secrets.LLM_ROUTER_BASE_URL }}
       LLM_ROUTER_API_KEY: ${{ secrets.LLM_ROUTER_API_KEY }}

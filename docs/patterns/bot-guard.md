@@ -1,8 +1,8 @@
 # Bot Guard Pattern
 
-Four layers of bot filtering apply, depending on workflow type.
+Three checks on the author apply, depending on workflow type.
 
-## Layer 1: Internal actor allowlist (`allowed_bots`)
+## Internal actor allowlist (`allowed_bots`)
 
 `claude-code-action@v1` internally rejects Bot-type `github.actor` values. All dispatch patterns
 (`gh workflow run` with `GITHUB_TOKEN`) set `github.actor` to `github-actions[bot]`, which would cause "Workflow initiated by non-human actor" failures.
@@ -10,7 +10,7 @@ Four layers of bot filtering apply, depending on workflow type.
 **Fix**: Every `claude-code-action@v1` step includes `allowed_bots: "github-actions"`. This allows the trusted internal dispatch actor while
 blocking external bots.
 
-## Layer 2: PR author pre-check (`if:` on action steps)
+## PR author pre-check (`if:` on action steps)
 
 When a bot creates a PR (e.g., the `claude` GitHub App), `claude-code-action@v1`'s built-in bot guard hard-fails the step —
 producing a red CI failure. The fix: add an `if:` condition directly on the `claude-code-action` step
@@ -36,27 +36,11 @@ When a bot creates the PR and isn't in `allowed_bots`, the step shows as **skipp
 - `issue_comment` events (interactive job): `github.event.pull_request` is null → `'' != 'Bot'` → true — always runs
 - `workflow_run` events: `github.event.pull_request` is null → always runs
 
-## Layer 3: Dependency bot filtering (`if:` guards)
-
-PR-triggered workflows add `if:` guards on their first job
-to skip runs triggered by dependency bots (Renovate, Dependabot) and the Claude GitHub App.
-This produces a clean **skipped** (grey) status instead of a **failed** (red) status.
-
-```yaml
-  gate-check:
-    if: >-
-      github.actor != 'renovate[bot]' &&
-      github.actor != 'dependabot[bot]' &&
-      github.actor != 'claude[bot]'
-```
-
 Loop prevention is handled by the OpenHands precheck and the `openhands:blocked` label.
 
-**Why at the job level**: Skipping the first job causes GitHub to show all downstream jobs as skipped too — a clean grey tree.
+## The dependency-review gate
 
-## Inverse of Layer 3: the dependency-review gate
-
-`cc-dep-review.yml` is the deliberate **inverse** of Layer 3 — it runs ONLY on
+`cc-dep-review.yml` runs ONLY on
 dependency-bot PRs and skips everything else. It is two layers, reported under the
 separate AI Merge Gate (JacobPEvans/.github → SECURITY.md → Dependency Trust): a
 deterministic native gate and an advisory AI review. Renovate opens the bump PRs

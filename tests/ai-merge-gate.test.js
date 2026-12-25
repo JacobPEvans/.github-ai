@@ -88,7 +88,7 @@ test('the run of a label that overrides nothing waits and repeats only an earlie
 test('the public workflow starts the gate for the required pull request events and passes named secrets', () => {
   expect(frontdoor.on.pull_request.types).toEqual(fixture.pull_request_types);
   expect(frontdoor.jobs.gate.with.runner_label).toContain("&& 'review' || 'ubuntu-latest'");
-  expect(Object.keys(frontdoor.jobs.gate.secrets).sort()).toEqual([...fixture.router_secrets, 'GH_APP_CLAUDE_BOT_PRIVATE_KEY', 'GITLEAKS_LICENSE_KEY', 'NTFY_BASE_URL'].sort());
+  expect(Object.keys(frontdoor.jobs.gate.secrets).sort()).toEqual([...fixture.router_secrets, 'GITLEAKS_LICENSE_KEY', 'NTFY_BASE_URL'].sort());
 });
 
 test('the reusable workflow exposes router and check credentials to its caller', () => {
@@ -126,7 +126,7 @@ test('the three policy reviews use dogfood rubrics, models, and blocking mode', 
     const review = gate.jobs[job];
     expect(review.uses).toBe('./.github/workflows/policy-gate.yml');
     expect(review.with).toMatchObject({ rubric, model, blocking: true });
-    for (const name of [...fixture.router_secrets, 'NTFY_BASE_URL', 'GH_APP_CLAUDE_BOT_PRIVATE_KEY']) {
+    for (const name of [...fixture.router_secrets, 'NTFY_BASE_URL']) {
       expect(review.secrets[name]).toBe('$' + '{{ secrets.' + name + ' }}');
     }
   }
@@ -175,8 +175,7 @@ test('the final check always runs and passes only when every required review pas
   expect(final.if).toBe("always() && needs.router.result != 'skipped'");
   // A skipped job counts as a passed required check, so it must not carry the required name.
   expect(final.name).toBe("${{ needs.router.result == 'skipped' && 'No review for this event' || 'AI Merge Gate' }}");
-  expect(final.steps[0].run).toContain('copilot');
-  const script = final.steps[1].run;
+  const script = final.steps[0].run;
 
   for (const scenario of fixture.gate_scenarios) {
     const [gitleaks, leak, security, semantic, size] = scenario.results;

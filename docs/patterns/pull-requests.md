@@ -10,7 +10,7 @@ The workflow fetches review threads deterministically into
 `.review-threads.json`. The model writes bounded `.review-actions.json` entries
 containing only a current thread ID, a reply under 1500 characters, and a resolve
 boolean. A fresh publisher re-fetches the threads, rejects stale or unknown IDs,
-lands the bounded patch through `verified-commit.js`, then performs only the typed
+commits the bounded patch to the pull request branch, then performs only the typed
 reply and resolution mutations with the GitHub App token. The model never sees
 that token.
 

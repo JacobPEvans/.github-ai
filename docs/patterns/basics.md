@@ -4,8 +4,6 @@
 
 Used by most workflows. Static prompt, least-privilege agent access.
 
-**Workflows**: issue-triage
-
 **Key elements**:
 
 - Immutable checkout of the prompt asset from `dryvist/ai-llm-prompts` plus this repository's scripts and `run-ai-agent` action at the workflow's commit
@@ -72,8 +70,6 @@ fidelity and zero escaping.
 
 Used by workflows whose prompts need runtime values (SHAs, repo names).
 
-**Workflows**: issue-triage, issue-resolver
-
 **How it works**: Pass values via `env:` on the render step, then name them as positional args to `render-prompt.sh`:
 
 ```yaml
@@ -93,7 +89,7 @@ The prompt file uses `${MERGE_SHA}` and `${REPO_FULL_NAME}` as placeholders.
 
 Used by workflows with a pre-check job that decides whether to run the expensive Claude step.
 
-**Workflows**: issue-resolver (eligibility check), cc-dep-review (eligibility check), cc-release-notes (head-SHA dedup)
+**Workflows**: cc-dep-review (eligibility check), cc-release-notes (head-SHA dedup)
 
 **Structure**: Two jobs — a lightweight gating job followed by the Claude job that only runs if the gate passes:
 
@@ -117,9 +113,5 @@ jobs:
 ## Extracted Script Pattern
 
 Used when workflow logic exceeds the 5-line inline threshold.
-
-**Workflows and their extracted scripts**:
-
-- issue-resolver: `check-eligibility.js`
 
 Pass dynamic values (issue numbers, SHAs) via `env:` on the step, read via `process.env` in the script.

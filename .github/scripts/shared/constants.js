@@ -11,7 +11,4 @@ const RELEASE_BOT = 'jacobpevans-release-please[bot]';
 // job conditions; tests/bot-lists.test.js keeps them equal.
 const noModelBots = ['renovate[bot]', RELEASE_BOT];
 
-// Daily ceiling for bot-created PRs (prevents automation loops).
-const PR_DAILY_CEILING = 5;
-
-module.exports = { dependencyBots, RELEASE_BOT, noModelBots, PR_DAILY_CEILING };
+module.exports = { dependencyBots, RELEASE_BOT, noModelBots };
