@@ -202,6 +202,46 @@ test('the final check always runs and passes only when every required review pas
   }
 });
 
+test('the size gate labels by counted lines, replaces the old size label and fails only above the limit', () => {
+  const step = workflow('pr-size-gate.yml').jobs['pr-size'].steps[0];
+  const dir = mkdtempSync(join(tmpdir(), 'pr-size-'));
+  // Answers a read from FILES or LABELS through jq, and logs every write.
+  writeFileSync(join(dir, 'gh'), `#!/bin/bash
+case "$*" in
+  *DELETE*|*labels\\[\\]*|*comments*) echo "$*" >> "$WRITES" ;;
+  *files*) jq -r "\${@: -1}" <<< "$FILES" ;;
+  *) jq -r "\${@: -1}" <<< "$LABELS" ;;
+esac
+`, { mode: 0o755 });
+  const file = (filename, changes, status = 'modified') => ({ filename, changes, status });
+  const ignored = ['bun.lock', 'a/package-lock.json', 'CHANGELOG.md', '.claude/skills/x/SKILL.md', 'a/dist/b.js', 'vendor/c.go']
+    .map((name) => file(name, 5000));
+  for (const [files, size, status] of [
+    [[...ignored, file('gone.js', 5000, 'removed'), file('a.js', 9)], 'size/xs', 0],
+    [[file('a.js', 10)], 'size/s', 0],
+    [[file('a.js', 499)], 'size/m', 0],
+    [[file('a.js', 500), file('distance/b.js', 499)], 'size/l', 0],
+    [[file('a.js', 1000)], 'size/xl', 1],
+  ]) {
+    const writes = join(dir, 'writes');
+    writeFileSync(writes, '');
+    const result = spawnSync('/bin/bash', ['-c', step.run], {
+      encoding: 'utf8',
+      env: {
+        PATH: `${dir}:${process.env.PATH}`, PR: 'pr', ISSUE: 'issue', IGNORE: step.env.IGNORE, MESSAGE: 'split it',
+        WRITES: writes, FILES: JSON.stringify(files), LABELS: JSON.stringify([{ name: 'bug' }, { name: 'size/m' }]),
+      },
+    });
+    expect(result.status, result.stderr).toBe(status);
+    const log = readFileSync(writes, 'utf8');
+    expect(log).toContain(`labels[]=${size} `);
+    expect(log.includes('DELETE issue/labels/size%2Fm')).toBe(size !== 'size/m');
+    expect(log.includes('body=split it')).toBe(status === 1);
+    expect(log).not.toContain('bug');
+  }
+  rmSync(dir, { recursive: true });
+});
+
 test('the size gate skips same-repository promotions from develop or promote/<version> into main', () => {
   const condition = workflow('pr-size-gate.yml').jobs['pr-size'].if;
   expect(condition).toContain("startsWith(github.event.pull_request.head.ref, 'promote/')");
