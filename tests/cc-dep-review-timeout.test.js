@@ -129,9 +129,8 @@ test('gateway responses cannot upload or publish a handoff', () => {
   expect(workflow.jobs.publish.if).toBe("needs.review.outputs.handoff == 'true'");
 });
 
-test('the dogfood caller passes both deadline alert secrets', () => {
+test('the dogfood caller passes the deadline alert secret', () => {
   expect(dogfoodWorkflow.jobs.review.secrets.NTFY_BASE_URL).toBe('${{ secrets.NTFY_BASE_URL }}');
-  expect(dogfoodWorkflow.jobs.review.secrets.GH_APP_CLAUDE_BOT_PRIVATE_KEY).toBe('${{ secrets.GH_APP_CLAUDE_BOT_PRIVATE_KEY }}');
 });
 
 test('the agent reads only releases by tag from the API', () => {

@@ -20,7 +20,8 @@ for (const [name, jobName, reusableName] of callers) {
     expect(job.permissions ?? caller.permissions).toEqual(ceilingOf(reusableName, reusable));
     expect(job.with?.runner_label).toBeUndefined();
     if (call.secrets) {
-      const declared = Object.keys(call.secrets);
+      // Declared for older callers only; no job reads it.
+      const declared = Object.keys(call.secrets).filter((name) => name !== 'GH_APP_CLAUDE_BOT_PRIVATE_KEY');
       expect(Object.keys(job.secrets).sort()).toEqual(declared.sort());
       for (const secret of declared) {
         expect(job.secrets[secret]).toBe('$' + '{{ secrets.' + secret + ' }}');
@@ -42,6 +43,5 @@ test('dogfood-pr-review-responder grants the permission ceiling of the local res
     LLM_ROUTER_BASE_URL: '${{ secrets.LLM_ROUTER_BASE_URL }}',
     LLM_ROUTER_API_KEY: '${{ secrets.LLM_ROUTER_API_KEY }}',
     OPENBAO_ADDR: '${{ secrets.OPENBAO_ADDR }}',
-    GH_APP_CLAUDE_BOT_PRIVATE_KEY: '${{ secrets.GH_APP_CLAUDE_BOT_PRIVATE_KEY }}',
   });
 });
