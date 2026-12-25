@@ -141,7 +141,7 @@ jobs:
           script: |
             const permissions = { contents: 'write', pull_requests: 'write', statuses: 'write' };
             const repositories = process.env.REPOSITORIES.split(',');
-            const res = await fetch(`${process.env.BAO_ADDR}/v1/github-openhands/token`, {
+            const res = await fetch(`${process.env.BAO_ADDR}/v1/github-merge/token`, {
               method: 'POST',
               headers: { 'X-Vault-Token': process.env.BAO_TOKEN },
               body: JSON.stringify({ org_name: context.repo.owner, repositories, permissions }),

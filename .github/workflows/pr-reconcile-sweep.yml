@@ -86,7 +86,7 @@ jobs:
             const permissions = { actions: 'write', checks: 'read', contents: 'write', pull_requests: 'write', statuses: 'write' };
             const run = require(`${process.env.GITHUB_WORKSPACE}/.ai-workflows/.github/scripts/pr-reconcile/reconcile.js`);
             async function sweep(owner) {
-              const res = await fetch(`${process.env.BAO_ADDR}/v1/github-openhands/token`, {
+              const res = await fetch(`${process.env.BAO_ADDR}/v1/github-merge/token`, {
                 method: 'POST',
                 headers: { 'X-Vault-Token': process.env.BAO_TOKEN },
                 body: JSON.stringify({ org_name: owner, permissions }),
