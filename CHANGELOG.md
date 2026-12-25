@@ -5,6 +5,14 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/),
 and this project adheres to [Semantic Versioning](https://semver.org/).
 
+## [4.20.0](https://github.com/JacobPEvans/.github-ai/compare/v4.19.0...v4.20.0) (2026-12-25)
+
+
+### Bug Fixes
+
+* **ci:** run the control jobs of private repositories on our own runners ([#518](https://github.com/JacobPEvans/.github-ai/issues/518)) ([3bf338b](https://github.com/JacobPEvans/.github-ai/commit/3bf338b8560ad12d6f4a30f007598fba7dbb08fe))
+* **pr-reconcile:** leave coding loop branches to the loop ([#516](https://github.com/JacobPEvans/.github-ai/issues/516)) ([fdb8c0a](https://github.com/JacobPEvans/.github-ai/commit/fdb8c0ae29e4baac752324a6ca41e156eed76dbb))
+
 ## [4.19.0](https://github.com/JacobPEvans/.github-ai/compare/v4.18.0...v4.19.0) (2026-12-25)
 
 
