@@ -5,6 +5,13 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/),
 and this project adheres to [Semantic Versioning](https://semver.org/).
 
+## [4.21.0](https://github.com/JacobPEvans/.github-ai/compare/v4.20.0...v4.21.0) (2026-12-25)
+
+
+### Bug Fixes
+
+* **scope-classify:** run the classifier through uv ([#519](https://github.com/JacobPEvans/.github-ai/issues/519)) ([87cea10](https://github.com/JacobPEvans/.github-ai/commit/87cea1019aebd1b57e981eec8937412e1e46d3d6))
+
 ## [4.20.0](https://github.com/JacobPEvans/.github-ai/compare/v4.19.0...v4.20.0) (2026-12-25)
 
 
