@@ -54,7 +54,7 @@ reason, and source to its own summary as an audit trail.
 All decision logic lives in `scripts/scope_classify.py`, unit tested by
 `scripts/test_scope_classify.py` (mocks the SDK client; no network call,
 no API key needed to run it). The workflow step is a single invocation
-(`python3 scripts/scope_classify.py`) — no inline `jq`/`curl`/bash
+(`uv run … scripts/scope_classify.py`) — no inline `jq`/`curl`/bash
 branching in the YAML.
 
 **Rubric**: `.github/scope-rubric.md` — job classes with measured cost and

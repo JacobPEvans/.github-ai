@@ -102,21 +102,21 @@ jobs:
         with:
           python-version: "3.14" # in the image of our own runners
 
-      # Into the temporary directory of the job, which our own runners keep in memory.
-      - run: pip install --target "$TMPDIR/deps" -r scripts/requirements-scope-classify.txt
-        env:
-          TMPDIR: ${{ runner.temp }}
+      - uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2 # v10.3.3
+        with:
+          enable-cache: false
+          # The temporary directory of the job, which our own runners keep in memory.
+          cache-local-path: ${{ runner.temp }}/uv-cache
 
       # No continue-on-error: the script never raises past main() (every
       # failure resolves to a written full/fallback decision), so if this
-      # step DOES fail red, that is real - pip, setup, or a bug - and must
+      # step DOES fail red, that is real - uv, setup, or a bug - and must
       # stay visible rather than leave $GITHUB_OUTPUT empty, which would
       # make every downstream `if: needs.scope.outputs.ci == 'full'` read
       # false and skip required work behind a green board.
       - name: Classify CI scope
         id: classify
         env:
-          PYTHONPATH: ${{ runner.temp }}/deps
           GITHUB_TOKEN: ${{ github.token }}
           TYPESAFE_API_KEY: ${{ secrets.TYPESAFE_API_KEY }}
           EVENT_NAME: ${{ github.event_name }}
@@ -128,4 +128,4 @@ jobs:
           PR_TITLE: ${{ github.event.pull_request.title }}
           PR_BODY: ${{ github.event.pull_request.body }}
           PR_LABELS_JSON: ${{ toJSON(github.event.pull_request.labels.*.name) }}
-        run: python3 scripts/scope_classify.py
+        run: uv run --no-project --with-requirements scripts/requirements-scope-classify.txt scripts/scope_classify.py
