@@ -5,6 +5,13 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/),
 and this project adheres to [Semantic Versioning](https://semver.org/).
 
+## [4.23.0](https://github.com/JacobPEvans/.github-ai/compare/v4.22.0...v4.23.0) (2026-12-26)
+
+
+### CI
+
+* run the AI checks of all private repositories on our own runners ([#524](https://github.com/JacobPEvans/.github-ai/issues/524)) ([aae87bc](https://github.com/JacobPEvans/.github-ai/commit/aae87bc27158cda5415b085e2e343ae0866b6674))
+
 ## [4.22.0](https://github.com/JacobPEvans/.github-ai/compare/v4.21.0...v4.22.0) (2026-12-25)
 
 
