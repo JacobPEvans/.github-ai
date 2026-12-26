@@ -15,13 +15,13 @@ RUN UV_PYTHON_INSTALL_DIR=/opt/python UV_PROJECT_ENVIRONMENT=/opt/openhands/venv
     && cp /src/examples/03_github_workflows/01_basic_action/agent_script.py /opt/openhands/run_task.py
 ADD --checksum=f51ce01c12b7f398f1217b8c3ce6267881ba93af https://github.com/OpenHands/extensions.git#v0.46.0 /opt/openhands/extensions
 
-# Python 3.14 in the layout of GitHub's tool cache, where actions/setup-python looks before it downloads.
+# Python 3.15 in the layout of GitHub's tool cache, where actions/setup-python looks before it downloads.
 FROM base AS python
 USER root
 ENV UV_PYTHON_INSTALL_DIR=/opt/python
-RUN uv python install --no-bin 3.14 \
-    && python="$(uv python find --managed-python --resolve-links 3.14)" && home="${python%/bin/*}" \
-    && rm "$home/lib/python3.14/EXTERNALLY-MANAGED" \
+RUN uv python install --no-bin 3.15 \
+    && python="$(uv python find --managed-python --resolve-links 3.15)" && home="${python%/bin/*}" \
+    && rm "$home/lib/python3.15/EXTERNALLY-MANAGED" \
     && cache="/opt/hostedtoolcache/Python/$("$python" -c 'import platform; print(platform.python_version())')" \
     && mkdir -p "$cache" && ln -s "$home" "$cache/x64" && touch "$cache/x64.complete"
 
@@ -50,7 +50,7 @@ USER runner
 # Start every tool once: an image with a broken tool is not built, so it is never published.
 RUN --mount=type=tmpfs,target=/tmp set -eu; export HOME=/tmp PYTHONDONTWRITEBYTECODE=1; \
     uv --version; gh --version; git --version; jq --version; yq --version; envsubst --version; node --version; bunx --version; \
-    /opt/hostedtoolcache/Python/3.14.*/x64/bin/python -m pip --version; \
+    /opt/hostedtoolcache/Python/3.15.*/x64/bin/python -m pip --version; \
     for archive in /opt/actions/*/*.tar.gz; do tar -tzf "$archive" >/dev/null; done; \
     /opt/openhands/venv/bin/python /opt/openhands/run_task.py --help; \
     cd /opt/openhands/extensions; test -s skills/iterate/SKILL.md; \
