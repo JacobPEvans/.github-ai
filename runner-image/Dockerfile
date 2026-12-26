@@ -9,7 +9,7 @@ COPY --from=uv /uv /uvx /usr/local/bin/
 # The SDK repository's own uv.lock and .python-version fix every Python package and the interpreter.
 FROM base AS openhands
 USER root
-ADD --checksum=f3a055dbfb1b66857bf2a2c1bff37ce129989d0a https://github.com/OpenHands/software-agent-sdk.git#v1.71.1 /src
+ADD --checksum=4193e0421bc7cc2de24375888e46ff2985fbf751 https://github.com/OpenHands/software-agent-sdk.git#v1.73.1 /src
 RUN UV_PYTHON_INSTALL_DIR=/opt/python UV_PROJECT_ENVIRONMENT=/opt/openhands/venv \
       uv sync --project /src --frozen --no-dev --no-editable --package openhands-tools --compile-bytecode --no-cache \
     && cp /src/examples/03_github_workflows/01_basic_action/agent_script.py /opt/openhands/run_task.py
