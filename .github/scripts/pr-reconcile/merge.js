@@ -14,7 +14,7 @@ const REPO_GATE_CHECK = /(^|\/ )Merge Gate$/;
 const RENOVATE_BRANCH = 'renovate/';
 const RENOVATE_UPDATE_APPS = ['jacobpevans-release-please[bot]'];
 // Pull requests written by a coding agent are merged by a reviewer, never by the sweep.
-const CODING_AGENT_AUTHORS = ['jacobs-agent-smith[bot]', 'openhands[bot]', 'jacobpevans-claude[bot]'];
+const CODING_AGENT_AUTHORS = ['jacobs-agent-smith[bot]', 'openhands[bot]', 'jacobpevans-openhands[bot]', 'jacobpevans-claude[bot]'];
 const BLOCK_LABELS = ['human:review', 'merge-hold', 'needs-lead', 'openhands'];
 const BAD_CONCLUSIONS = ['failure', 'cancelled', 'timed_out', 'action_required', 'stale'];
 const RELEASE_PLEASE = 'release-please--';

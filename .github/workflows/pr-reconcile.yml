@@ -15,12 +15,13 @@
 # Token: when the caller grants id-token: write and passes OPENBAO_ADDR, outside
 # sweep mode, a token for the calling repository is minted through the store's
 # pr-reconcile OIDC role with contents, pull requests and statuses write; the
-# caller must pin this workflow to a release tag or main. Otherwise an App token
+# caller must pin this workflow to a release tag or main. Otherwise a merge App token
 # limited to contents, pull requests, issues and statuses, scoped to the calling
 # repository except in sweep mode. Neither can write workflow files. runner_label
 # review picks the self-hosted review pool; any other value runs on GitHub-hosted
-# ubuntu-24.04, so a caller cannot name an arbitrary runner. The scheduled sweep of this
-# repository runs in pr-reconcile-sweep.yml instead.
+# ubuntu-24.04, so a caller cannot name an arbitrary runner. The review pool requires
+# OIDC token minting; the App-key fallback runs only on a GitHub-hosted runner. The
+# scheduled sweep of this repository runs in pr-reconcile-sweep.yml instead.
 
 name: PR Reconcile
 
@@ -53,7 +54,10 @@ on:
         description: JSON array of the pull request numbers queued for a conflict fix ('[]' when none)
         value: ${{ jobs.reconcile.outputs.conflict_prs }}
     secrets:
+      # Accepted and unused: callers pass it, and an undeclared secret stops their run.
       GH_APP_CLAUDE_BOT_PRIVATE_KEY:
+        required: false
+      GH_APP_MERGE_BOT_PRIVATE_KEY:
         required: false
       OPENBAO_ADDR:
         required: false
@@ -141,7 +145,7 @@ jobs:
           script: |
             const permissions = { contents: 'write', pull_requests: 'write', statuses: 'write' };
             const repositories = process.env.REPOSITORIES.split(',');
-            const res = await fetch(`${process.env.BAO_ADDR}/v1/github/token`, {
+            const res = await fetch(`${process.env.BAO_ADDR}/v1/github-merge/token`, {
               method: 'POST',
               headers: { 'X-Vault-Token': process.env.BAO_TOKEN },
               body: JSON.stringify({ org_name: context.repo.owner, repositories, permissions }),
@@ -154,17 +158,23 @@ jobs:
 
       - name: Mint App token
         id: app-token
-        if: steps.bao.outputs.addr == ''
+        if: steps.bao.outputs.addr == '' && inputs.runner_label != 'review'
         uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3
         with:
-          client-id: ${{ vars.GH_APP_CLAUDE_BOT_ID }}
-          private-key: ${{ secrets.GH_APP_CLAUDE_BOT_PRIVATE_KEY }}
+          client-id: ${{ vars.GH_APP_MERGE_BOT_ID }}
+          private-key: ${{ secrets.GH_APP_MERGE_BOT_PRIVATE_KEY }}
           owner: ${{ inputs.sweep_owner || github.repository_owner }}
           repositories: ${{ steps.scope.outputs.repositories }}
           permission-contents: write
           permission-pull-requests: write
           permission-issues: write
           permission-statuses: write
+
+      - name: Require OIDC on the review runner
+        if: inputs.runner_label == 'review' && steps.bao.outputs.addr == ''
+        run: |
+          echo "::error::The review runner requires the OIDC token path."
+          exit 1
 
       - name: Reconcile
         id: reconcile
