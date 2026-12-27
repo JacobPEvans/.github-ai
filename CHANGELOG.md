@@ -5,6 +5,13 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/),
 and this project adheres to [Semantic Versioning](https://semver.org/).
 
+## [4.26.0](https://github.com/JacobPEvans/.github-ai/compare/v4.25.0...v4.26.0) (2026-12-27)
+
+
+### Features
+
+* **pr-reconcile:** reconcile one repository on demand ([#529](https://github.com/JacobPEvans/.github-ai/issues/529)) ([d2f7461](https://github.com/JacobPEvans/.github-ai/commit/d2f7461a7e811c70b757b0da011f077168cfa443))
+
 ## [4.25.0](https://github.com/JacobPEvans/.github-ai/compare/v4.24.0...v4.25.0) (2026-12-27)
 
 
