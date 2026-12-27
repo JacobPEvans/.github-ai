@@ -1,9 +1,6 @@
 # PR Reconcile Sweep
 #
-# Level-triggered guarantee for PR Reconcile: each dispatch reconciles every
-# open pull request of each listed owner. An external scheduler dispatches it.
-# Owners come from the PR_RECONCILE_OWNERS repository variable
-# (comma-separated); nothing runs while it is empty.
+# An external scheduler dispatches the full sweep without inputs.
 #
 # One job on the org's review runners sweeps every owner at once. These runners
 # reach OpenBao and mount no Docker socket. It logs in to OpenBao
@@ -12,9 +9,17 @@
 # requests and statuses, inside the Reconcile step. No stored credential is used.
 
 name: PR Reconcile Sweep
+run-name: PR Reconcile Sweep ${{ inputs.delivery_id }}
 
 on:
   workflow_dispatch:
+    inputs:
+      target_repository:
+        description: One owner/repo (empty sweeps all configured owners)
+        type: string
+      delivery_id:
+        description: Delivery identifier for the run name
+        type: string
 
 permissions:
   contents: read
@@ -23,14 +28,14 @@ permissions:
 jobs:
   sweep:
     name: Sweep owners
-    if: vars.PR_RECONCILE_OWNERS != ''
+    if: vars.PR_RECONCILE_OWNERS != '' || inputs.target_repository != ''
     runs-on: review
     permissions:
       contents: read
       id-token: write
     timeout-minutes: 5 # slowest good run 228 s
     concurrency:
-      group: pr-reconcile-sweep
+      group: ${{ inputs.target_repository && format('pr-reconcile-sweep-{0}', inputs.target_repository) || 'pr-reconcile-sweep' }}
       cancel-in-progress: false
     steps:
       - name: Checkout reconcile action and script
@@ -42,6 +47,17 @@ jobs:
           sparse-checkout-cone-mode: false
           path: .ai-workflows
           persist-credentials: false
+
+      - name: Select sweep scope
+        id: scope
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9
+        env:
+          SWEEP_OWNERS: ${{ vars.PR_RECONCILE_OWNERS }}
+          TARGET_REPOSITORY: ${{ inputs.target_repository }}
+        with:
+          script: |
+            const run = require(`${process.env.GITHUB_WORKSPACE}/.ai-workflows/.github/scripts/pr-reconcile/reconcile.js`);
+            return run.sweepScope(process.env.SWEEP_OWNERS, process.env.TARGET_REPOSITORY);
 
       - name: Resolve OpenBao address
         id: bao
@@ -74,7 +90,7 @@ jobs:
         env:
           BAO_ADDR: ${{ steps.bao.outputs.addr }}
           BAO_TOKEN: ${{ steps.login.outputs.vault_token }}
-          SWEEP_OWNERS: ${{ vars.PR_RECONCILE_OWNERS }}
+          SWEEP_SCOPE: ${{ steps.scope.outputs.result }}
           RESOLVER_REPO: ${{ vars.PR_RECONCILE_RESOLVER_REPO }}
           CI_FIX_WORKFLOW: ${{ vars.PR_RECONCILE_CI_FIX_WORKFLOW }}
           FIXER_VERSION: ${{ steps.fixer.outputs.sha }}
@@ -85,6 +101,7 @@ jobs:
           script: |
             const permissions = { actions: 'write', checks: 'read', contents: 'write', pull_requests: 'write', statuses: 'write' };
             const run = require(`${process.env.GITHUB_WORKSPACE}/.ai-workflows/.github/scripts/pr-reconcile/reconcile.js`);
+            const { owners, target } = JSON.parse(process.env.SWEEP_SCOPE);
             async function sweep(owner) {
               const res = await fetch(`${process.env.BAO_ADDR}/v1/github/token`, {
                 method: 'POST',
@@ -95,10 +112,9 @@ jobs:
               const token = (await res.json()).data?.token;
               if (!token) throw new Error('Mint owner token: no token in the response');
               core.setSecret(token);
-              await run({ github: getOctokit(token), context, core, sweepOwner: owner });
+              await run({ github: getOctokit(token), context, core, sweepOwner: owner, target });
             }
             // One owner's failure fails the job after every other owner has been swept.
-            const owners = process.env.SWEEP_OWNERS.split(',').map((owner) => owner.trim()).filter(Boolean);
             const results = await Promise.allSettled(owners.map(sweep));
             results.forEach((result, index) => {
               if (result.status === 'rejected') core.setFailed(`sweep of ${owners[index]}: ${result.reason.message}`);

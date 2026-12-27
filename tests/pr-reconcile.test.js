@@ -153,7 +153,15 @@ describe('reconcile', () => {
     expect(sweep).toContain('    runs-on: review\n');
     expect(sweep).not.toContain('group: pr-reconcile\n');
     expect(sweep).toContain('    permissions:\n      contents: read\n      id-token: write\n');
-    expect(sweep).toContain('      group: pr-reconcile-sweep\n');
+    const job = Bun.YAML.parse(sweep).jobs.sweep;
+    expect(job.concurrency).toEqual({
+      group: "${{ inputs.target_repository && format('pr-reconcile-sweep-{0}', inputs.target_repository) || 'pr-reconcile-sweep' }}",
+      'cancel-in-progress': false,
+    });
+    const scope = job.steps.find((step) => step.id === 'scope');
+    expect(scope.env.TARGET_REPOSITORY).toBe('${{ inputs.target_repository }}');
+    expect(scope.with.script).toContain('run.sweepScope(process.env.SWEEP_OWNERS, process.env.TARGET_REPOSITORY)');
+    expect(job.steps.indexOf(scope)).toBeLessThan(job.steps.findIndex((step) => step.id === 'login'));
     expect(sweep).not.toContain('matrix');
     expect(sweep).toContain('await Promise.allSettled(owners.map(sweep));');
     expect(sweep).toContain('sweepOwner: owner');
@@ -166,7 +174,7 @@ describe('reconcile', () => {
     expect(sweep).not.toContain('token=$token');
     expect(sweep).not.toContain('GH_APP_CLAUDE_BOT_PRIVATE_KEY');
     expect(sweep).not.toContain('pr-reconcile.yml');
-    expect(sweep).not.toContain('repository:');
+    expect(sweep.match(/\w*repository:/g)).toEqual(['target_repository:']);
   });
 
   it('mints the calling repository token through the store when the caller grants OIDC, else the App key', () => {
@@ -261,6 +269,40 @@ describe('reconcile', () => {
     gh.paginate.mockResolvedValueOnce([{ number: 7 }, { number: 8 }]);
     const events = await run({ github: gh, context: createMockContext(), core });
     expect(events.length).toBe(2);
+  });
+
+  it.each([
+    ['TEST-owner/test-repo', ['test-owner']],
+    ['test-owner/repo/extra', /invalid/],
+    ['test-owner/..', /invalid/],
+    [' ', /invalid/],
+    ['foreign/test-repo', /not authorized/],
+    ['test-owner/test-repo', /not authorized/, ''],
+    ['', ['other', 'test-owner']],
+  ])('selects the sweep scope for "%s"', async (input, expected, configured = 'other, test-owner,') => {
+    if (expected instanceof RegExp) {
+      expect(() => run.sweepScope(configured, input)).toThrow(expected);
+      return;
+    }
+    const { owners, target } = run.sweepScope(configured, input);
+    expect(owners).toEqual(expected);
+    if (!input) {
+      expect(target).toBeUndefined();
+      return;
+    }
+    delete process.env.PR_NUMBER;
+    const gh = github(pr());
+    gh.paginate.mockResolvedValueOnce([
+      pr(), pr({ number: 8, base: { ...pr().base, ref: 'main' } }),
+      pr({ number: 9, base: { repo: { full_name: 'test-owner/renamed' } } }),
+      pr({ number: 10, base: { repo: { ...pr().base.repo, archived: true } } }),
+    ]);
+    const context = createMockContext({ repo: { owner: 'other', repo: 'workflows' } });
+    const events = await run({ github: gh, context, core, sweepOwner: owners[0], target });
+    expect(gh.paginate.mock.calls).toEqual([[gh.rest.pulls.list, {
+      owner: 'test-owner', repo: 'test-repo', state: 'open', per_page: 100,
+    }]]);
+    expect(events.map((event) => [event.repository, event.pr])).toEqual([['test-owner/test-repo', 7], ['test-owner/test-repo', 8]]);
   });
 
   it('skips excluded repositories during a sweep without logging their names', async () => {

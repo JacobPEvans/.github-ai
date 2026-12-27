@@ -495,12 +495,26 @@ function isExcludedRepository(exclusions, owner, repo) {
   return exclusions.has(`${owner}/${repo}`.toLowerCase());
 }
 
-async function targets({ github, context, core, sweepOwner }) {
-  const { owner, repo } = context.repo;
-  if (process.env.PR_NUMBER) return [{ owner, repo, number: Number(process.env.PR_NUMBER) }];
-  if (process.env.BASE_REF) {
-    const prs = await github.paginate(github.rest.pulls.list, { owner, repo, state: 'open', base: process.env.BASE_REF, per_page: 100 });
-    return prs.map((pr) => ({ owner, repo, number: pr.number }));
+function sweepScope(configured, target) {
+  const owners = configured.split(',').map((owner) => owner.trim()).filter(Boolean);
+  if (!target) return { owners };
+  const match = /^([A-Za-z0-9-]{1,39})\/([A-Za-z0-9._-]{1,100})$/.exec(target);
+  if (!match || match[2] === '.' || match[2] === '..') throw new Error('invalid target_repository');
+  const owner = owners.find((name) => name.toLowerCase() === match[1].toLowerCase());
+  if (!owner) throw new Error('target_repository owner is not authorized');
+  return { owners: [owner], target: { owner, repo: match[2] } };
+}
+
+async function targets({ github, context, core, sweepOwner, target }) {
+  const { owner, repo } = target || context.repo;
+  if (!target && process.env.PR_NUMBER) return [{ owner, repo, number: Number(process.env.PR_NUMBER) }];
+  if (target || process.env.BASE_REF) {
+    const params = { owner, repo, state: 'open', per_page: 100 };
+    if (!target) params.base = process.env.BASE_REF;
+    const prs = await github.paginate(github.rest.pulls.list, params);
+    return prs
+      .filter((pr) => !target || (!pr.base.repo.archived && pr.base.repo.full_name.toLowerCase() === `${owner}/${repo}`.toLowerCase()))
+      .map((pr) => ({ owner, repo, number: pr.number }));
   }
   if (sweepOwner) {
     if (!/^[A-Za-z0-9-]+$/.test(sweepOwner)) throw new Error(`invalid SWEEP_OWNER: ${sweepOwner}`);
@@ -519,7 +533,7 @@ async function targets({ github, context, core, sweepOwner }) {
 }
 
 // sweepOwner is an argument, so one job can sweep several owners at once.
-module.exports = async function run({ github, context, core, sweepOwner = process.env.SWEEP_OWNER }) {
+module.exports = async function run({ github, context, core, sweepOwner = process.env.SWEEP_OWNER, target }) {
   const events = [];
   const resolver = process.env.RESOLVER_REPO || '';
   if (resolver && !/^[A-Za-z0-9-]+\/[A-Za-z0-9._-]+$/.test(resolver)) throw new Error(`invalid RESOLVER_REPO: ${resolver}`);
@@ -528,14 +542,14 @@ module.exports = async function run({ github, context, core, sweepOwner = proces
   const started = Date.now();
   retryDeadline = started + module.exports.retryBudgetMs;
   const exclusions = excludedRepositories();
-  if ((process.env.PR_NUMBER || process.env.BASE_REF)
-    && isExcludedRepository(exclusions, context.repo.owner, context.repo.repo)) {
+  const { owner, repo } = target || context.repo;
+  if ((target || process.env.PR_NUMBER || process.env.BASE_REF) && isExcludedRepository(exclusions, owner, repo)) {
     core.info('skipped 1 reconcile target in excluded repositories');
     core.setOutput('events', JSON.stringify(events));
     core.setOutput('conflict_prs', '[]');
     return events;
   }
-  const all = await targets({ github, context, core, sweepOwner });
+  const all = await targets({ github, context, core, sweepOwner, target });
   const selected = all.filter((target) => !isExcludedRepository(exclusions, target.owner, target.repo));
   const skipped = all.length - selected.length;
   if (skipped > 0) core.info(`skipped ${skipped} pull requests in excluded repositories`);
@@ -574,6 +588,7 @@ module.exports = async function run({ github, context, core, sweepOwner = proces
   return events;
 };
 module.exports.classify = classify;
+module.exports.sweepScope = sweepScope;
 module.exports.reconcile = reconcile;
 module.exports.conflictSummary = conflictSummary;
 module.exports.retryDelayMs = 5000;
