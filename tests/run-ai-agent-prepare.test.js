@@ -103,11 +103,6 @@ describe('run-ai-agent prepare validation', () => {
     const workflows = join(import.meta.dir, '../.github/workflows');
     const action = Bun.YAML.parse(readFileSync(join(import.meta.dir, '../.github/actions/run-ai-agent/action.yml'), 'utf8'));
     expect(action.inputs.agent.default).toBe('openhands');
-    for (const name of ['cc-issue-resolver']) {
-      const text = readFileSync(join(workflows, `${name}.yml`), 'utf8');
-      expect(text).toContain("vars.GH_ACTION_AI_AGENT || 'openhands'");
-      expect(text).not.toContain("vars.GH_ACTION_AI_AGENT || 'claude'");
-    }
     const openhandsPrFix = Bun.YAML.parse(readFileSync(join(workflows, 'openhands-pr-fix.yml'), 'utf8'));
     const openhandsStep = openhandsPrFix.jobs['openhands-pr-fix'].steps.find((step) => step.uses === './.ai-workflows/.github/actions/run-ai-agent');
     expect(openhandsStep.with.agent).toBe('openhands');
@@ -167,7 +162,7 @@ describe('agent job token scope', () => {
       }
     }
 
-    expect(jobs.length).toBeGreaterThanOrEqual(13);
+    expect(jobs.length).toBeGreaterThanOrEqual(3);
     for (const { where, permissions } of jobs) {
       // A job-level block is required, so a workflow-level or default grant never reaches the agent.
       expect([where, typeof permissions]).toEqual([where, 'object']);

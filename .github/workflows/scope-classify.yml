@@ -70,7 +70,7 @@ permissions:
 jobs:
   scope:
     name: Classify CI scope
-    runs-on: ubuntu-26.04
+    runs-on: ${{ github.event.repository.private && contains(fromJSON('["dryvist","jpe-ai-agents","jpe-ansible","jpe-nix","jpe-opentofu","jpe-private"]'), github.repository_owner) && 'review' || 'ubuntu-26.04' }}
     timeout-minutes: 2
     outputs:
       ci: ${{ steps.classify.outputs.ci }}
@@ -100,13 +100,17 @@ jobs:
 
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7
         with:
-          python-version: "3.15"
+          python-version: "3.15" # in the image of our own runners
 
-      - run: pip install -r scripts/requirements-scope-classify.txt
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          enable-cache: false
+          # The temporary directory of the job, which our own runners keep in memory.
+          cache-local-path: ${{ runner.temp }}/uv-cache
 
       # No continue-on-error: the script never raises past main() (every
       # failure resolves to a written full/fallback decision), so if this
-      # step DOES fail red, that is real - pip, setup, or a bug - and must
+      # step DOES fail red, that is real - uv, setup, or a bug - and must
       # stay visible rather than leave $GITHUB_OUTPUT empty, which would
       # make every downstream `if: needs.scope.outputs.ci == 'full'` read
       # false and skip required work behind a green board.
@@ -124,4 +128,4 @@ jobs:
           PR_TITLE: ${{ github.event.pull_request.title }}
           PR_BODY: ${{ github.event.pull_request.body }}
           PR_LABELS_JSON: ${{ toJSON(github.event.pull_request.labels.*.name) }}
-        run: python3 scripts/scope_classify.py
+        run: uv run --no-project --with-requirements scripts/requirements-scope-classify.txt scripts/scope_classify.py

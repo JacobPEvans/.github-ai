@@ -71,35 +71,6 @@ skill folders `.claude/skills/` and `.agents/skills/`, and fails at the XL thres
 removed from a file that stays still count. Stacked PRs are measured against their base branch, so each one counts on
 its own.
 
-#### `issue-triage.yml`
-
-Triggered by `issues: [opened]`. Categorizes, deduplicates, and labels new issues.
-
-```yaml
-on:
-  issues:
-    types: [opened]
-permissions:
-  contents: read
-  issues: write
-```
-
-#### `cc-issue-resolver.yml`
-
-Triggered by `issues: [opened]`. Creates ready PRs for simple, well-scoped issues.
-
-```yaml
-on:
-  issues:
-    types: [opened]
-permissions:
-  contents: write
-  issues: write
-  pull-requests: write
-```
-
-Inputs: `repo_context` (required), `file_patterns` (optional)
-
 #### `cc-ci-fix.yml`
 
 Call after the CI jobs fail. The reusable workflow reads the originating run and routes same-repository PR
@@ -109,8 +80,8 @@ compatible during migration.
 A repository in the PR Reconcile sweep uses [`examples/ci-fix-caller.yml`](../examples/ci-fix-caller.yml),
 unchanged, as `.github/workflows/ci-fix.yml`. The sweep dispatches it for a pull request whose checks failed;
 per-repository text comes from the `CI_FIX_REPO_CONTEXT`, `CI_FIX_CI_STRUCTURE` and `CI_FIX_EXTRA_TOOLS`
-repository variables. That caller uses `cc-ci-fix-oidc.yml`, the same job graph whose publish job reads its commit
-token from OpenBao through GitHub OIDC, so the calling job grants `id-token: write`.
+repository variables. That caller uses `cc-ci-fix.yml`, whose job
+reads its write token from OpenBao, so it passes no App key.
 
 ```yaml
 jobs:
@@ -144,7 +115,6 @@ jobs:
     secrets:
       LLM_ROUTER_BASE_URL: ${{ secrets.LLM_ROUTER_BASE_URL }}
       LLM_ROUTER_API_KEY: ${{ secrets.LLM_ROUTER_API_KEY }}
-      GH_APP_CLAUDE_BOT_PRIVATE_KEY: ${{ secrets.GH_APP_CLAUDE_BOT_PRIVATE_KEY }}
 ```
 
 The caller must grant `id-token: write`. The fix job's OIDC credential step requires it, and a called workflow
@@ -163,128 +133,3 @@ The run opens nothing for a pull request that is not open or not conflicted, a f
 `<head>-v2` branch exists. It also opens nothing when the agent's patch changes a file the original did not change,
 or anything under `.github/`. The commit token comes from OpenBao through OIDC, so the caller grants
 `id-token: write`.
-
-#### `cc-post-merge-docs-review.yml`
-
-Triggered via the dispatch pattern — consumer caller listens on `push: branches: [main]` and re-dispatches as `workflow_dispatch`.
-The common provider-neutral contract retains the existing dispatch boundary.
-
-```yaml
-# Required permissions for the dispatch pattern
-permissions:
-  actions: write   # required for gh workflow run
-  contents: write
-  pull-requests: write
-```
-
-See [docs/patterns/dispatch.md — Post-Merge Dispatch Pattern](patterns/dispatch.md#post-merge-dispatch-pattern) for the full two-job consumer caller template.
-
-#### `cc-post-merge-tests.yml`
-
-Triggered via the dispatch pattern — consumer caller listens on `push: branches: [main]` and re-dispatches as `workflow_dispatch`.
-The common provider-neutral contract retains the existing dispatch boundary.
-
-```yaml
-# Required permissions for the dispatch pattern
-permissions:
-  actions: write   # required for gh workflow run
-  contents: write
-  pull-requests: write
-```
-
-See [docs/patterns/dispatch.md — Post-Merge Dispatch Pattern](patterns/dispatch.md#post-merge-dispatch-pattern) for the full two-job consumer caller template.
-
----
-
-### Scheduled Workflows
-
-These are typically called with `schedule:` and `workflow_dispatch:`.
-
-#### `best-practices.yml`
-
-Weekly audit creating actionable recommendations. Gate: skips if no recent human activity.
-
-```yaml
-on:
-  schedule:
-    - cron: "0 3 * * 3"    # Wed 3am UTC
-  workflow_dispatch:
-permissions:
-  actions: read # daily run limit check lists workflow runs
-  contents: read
-  issues: write
-  pull-requests: read
-```
-
-#### `cc-code-simplifier.yml`
-
-Simplifies recently changed code for clarity and maintainability (preserving functionality); opens a PR.
-
-```yaml
-on:
-  schedule:
-    - cron: "0 4 * * *"    # Daily 4am UTC
-  workflow_dispatch:
-permissions:
-  actions: read # daily run limit check lists workflow runs
-  contents: write
-  pull-requests: write
-```
-
-#### `issue-hygiene.yml`
-
-Weekly duplicate detection, links merged PRs.
-
-```yaml
-on:
-  schedule:
-    - cron: "0 7 * * 1"    # Mon 7am UTC
-  workflow_dispatch:
-permissions:
-  contents: read
-  issues: write
-  pull-requests: read
-```
-
-#### `issue-sweeper.yml`
-
-Weekly scan of open issues, closes resolved ones.
-
-```yaml
-on:
-  schedule:
-    - cron: "0 6 * * 1"    # Mon 6am UTC
-  workflow_dispatch:
-permissions:
-  contents: read
-  issues: write
-  pull-requests: read
-```
-
-#### `cc-next-steps.yml`
-
-Daily momentum analyzer, creates issues or PRs with suggested next actions.
-
-```yaml
-on:
-  schedule:
-    - cron: "0 5 * * *"    # Daily 5am UTC
-  workflow_dispatch:
-permissions:
-  actions: read # daily run limit check lists workflow runs
-  contents: write
-  issues: write
-  pull-requests: write
-```
-
----
-
-## Verifying Deployment
-
-After adding callers to your repo, use the verification runbook at [VERIFICATION.md](VERIFICATION.md)
-or run the e2e test script:
-
-```bash
-bash .github/scripts/verification/e2e-test.sh check-scheduled
-bash .github/scripts/verification/e2e-test.sh issue-lifecycle JacobPEvans/my-repo
-```

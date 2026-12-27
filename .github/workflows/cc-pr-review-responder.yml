@@ -51,11 +51,7 @@ on:
         description: OpenBao service URL used by the local-only OIDC identity.
         required: false
       GH_APP_CLAUDE_BOT_PRIVATE_KEY:
-        description: >-
-          JacobPEvans-claude App private key. Mints the App token used for the
-          verified commit and for resolving bot-authored threads (the default
-          GITHUB_TOKEN usually cannot). Pass it explicitly (preferred,
-          zizmor-clean) rather than via secrets: inherit.
+        description: Not used. Accepted so that callers which pass it stay valid.
         required: false
   workflow_dispatch:
     inputs:

@@ -86,9 +86,10 @@ on:
         description: OpenBao service URL used by the local-only OIDC identity.
         required: false
       GH_APP_CLAUDE_BOT_ID:
-        description: App identifier, read when the organization variable of the same name is empty.
+        description: Not used. Accepted so that callers which pass it stay valid.
         required: false
       GH_APP_CLAUDE_BOT_PRIVATE_KEY:
+        description: Not used. Accepted so that callers which pass it stay valid.
         required: false
   workflow_dispatch:
 

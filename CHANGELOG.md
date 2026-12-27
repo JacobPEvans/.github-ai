@@ -5,6 +5,47 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/),
 and this project adheres to [Semantic Versioning](https://semver.org/).
 
+## [4.23.0](https://github.com/JacobPEvans/.github-ai/compare/v4.22.0...v4.23.0) (2026-12-26)
+
+
+### CI
+
+* run the AI checks of all private repositories on our own runners ([#524](https://github.com/JacobPEvans/.github-ai/issues/524)) ([aae87bc](https://github.com/JacobPEvans/.github-ai/commit/aae87bc27158cda5415b085e2e343ae0866b6674))
+
+## [4.22.0](https://github.com/JacobPEvans/.github-ai/compare/v4.21.0...v4.22.0) (2026-12-25)
+
+
+### Bug Fixes
+
+* **ci:** use own runners only for owners whose runner group admits them ([#521](https://github.com/JacobPEvans/.github-ai/issues/521)) ([6edb9a3](https://github.com/JacobPEvans/.github-ai/commit/6edb9a3d9123008cba3288b67192091046fb9fe0))
+
+## [4.21.0](https://github.com/JacobPEvans/.github-ai/compare/v4.20.0...v4.21.0) (2026-12-25)
+
+
+### Bug Fixes
+
+* **scope-classify:** run the classifier through uv ([#519](https://github.com/JacobPEvans/.github-ai/issues/519)) ([87cea10](https://github.com/JacobPEvans/.github-ai/commit/87cea1019aebd1b57e981eec8937412e1e46d3d6))
+
+## [4.20.0](https://github.com/JacobPEvans/.github-ai/compare/v4.19.0...v4.20.0) (2026-12-25)
+
+
+### Bug Fixes
+
+* **ci:** run the control jobs of private repositories on our own runners ([#518](https://github.com/JacobPEvans/.github-ai/issues/518)) ([3bf338b](https://github.com/JacobPEvans/.github-ai/commit/3bf338b8560ad12d6f4a30f007598fba7dbb08fe))
+* **pr-reconcile:** leave coding loop branches to the loop ([#516](https://github.com/JacobPEvans/.github-ai/issues/516)) ([fdb8c0a](https://github.com/JacobPEvans/.github-ai/commit/fdb8c0ae29e4baac752324a6ca41e156eed76dbb))
+
+## [4.19.0](https://github.com/JacobPEvans/.github-ai/compare/v4.18.0...v4.19.0) (2026-12-25)
+
+
+### Features
+
+* **ci:** remove the shared agent jobs nobody uses ([#515](https://github.com/JacobPEvans/.github-ai/issues/515)) ([3435e59](https://github.com/JacobPEvans/.github-ai/commit/3435e59ec73dc7bf28b76eaa7a3ba6fb8b37b618))
+
+
+### Bug Fixes
+
+* **ci:** remove workflows that nothing uses ([#513](https://github.com/JacobPEvans/.github-ai/issues/513)) ([8d329f3](https://github.com/JacobPEvans/.github-ai/commit/8d329f3b91d93d94715b37bb570278516fb3d7e6))
+
 ## [4.18.0](https://github.com/JacobPEvans/.github-ai/compare/v4.17.0...v4.18.0) (2026-12-24)
 
 

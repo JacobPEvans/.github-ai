@@ -360,7 +360,6 @@ describe('gateway wiring in the workflows', () => {
   it('no callee grants checks: write; the callee GITHUB_TOKEN permissions stay as on main', () => {
     for (const file of [
       'cc-ci-fix.yml',
-      'cc-code-simplifier.yml',
       'cc-release-notes.yml',
       'docs-drift.yml',
       'pr-agent.yml',

@@ -59,6 +59,8 @@ const CONFLICT_RESET_MS = 24 * 60 * 60 * 1000;
 // A fix that committed nothing leaves the head where it was, so the same head is looked at again after this long.
 const CI_FIX_RETRY_MS = 6 * 60 * 60 * 1000;
 const V2_BODY = /^Supersedes #\d+\b/m;
+// The coding loop repairs red checks and conflicts on its own branches, so no second fixer starts there.
+const CODING_LOOP_BRANCH = 'openhands/vikunja-';
 // Unknown-state retries stop after the retry budget; no new PR starts after the run budget, so a large sweep
 // ends inside the 5-minute job timeout and the next sweep picks up the rest.
 let retryDeadline = Infinity;
@@ -301,7 +303,7 @@ async function startCiFix(github, owner, repo, pr, settings, statuses = []) {
     if (await mergeBaseFirst(github, owner, repo, pr, check)) return { outcome: 'base-merged', check: check.name };
   }
   const failed = failures.filter((check) => !settings.skip.test(check.name) && !NO_VERDICT.test(check.name));
-  if (!failed.length) return { outcome: 'noop' };
+  if (!failed.length || pr.head.ref.startsWith(CODING_LOOP_BRANCH)) return { outcome: 'noop' };
   // The newest failure is the live evidence: an older one may already be fixed and only waits for its check to run
   // again. Checks with no completion time keep the name order.
   const check = failed.reduce((a, b) => (Date.parse(b.completed_at || '') > Date.parse(a.completed_at || '') ? b : a));
@@ -330,6 +332,7 @@ async function recordConflict(github, owner, repo, sha, outcome) {
 
 // One conflict-fix decision for a pull request the reconcile labelled as conflicted. Returns { outcome, reason }.
 async function startConflictFix(github, owner, repo, pr, settings, statuses, now = Date.now()) {
+  if (pr.head.ref.startsWith(CODING_LOOP_BRANCH)) return { outcome: 'conflict-skip', reason: 'coding loop' };
   const labels = (pr.labels || []).map((label) => label.name);
   // The combined status holds only the latest status per context, so the attempt count lives in its description:
   // 'conflict-queued N' or 'conflict-dispatched N' (no N counts as 1), then the fixer version. Any other record is

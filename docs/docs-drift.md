@@ -8,10 +8,6 @@ It **never edits a file**. The output is a job summary, a `docs-drift.md`
 artifact, and — when the push came from a merged pull request — one sticky
 comment on that pull request so the author sees it while the change is fresh.
 
-It is the router-backed counterpart to `cc-post-merge-docs-review.yml`, which
-runs a full coding agent and opens a fix PR. Drift detection is a read-only
-question a small model answers, so it does not need one.
-
 ## Failure contract
 
 Not advisory. If the router is unreachable the job fails, releasing the
