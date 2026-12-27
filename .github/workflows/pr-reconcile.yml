@@ -54,6 +54,9 @@ on:
         description: JSON array of the pull request numbers queued for a conflict fix ('[]' when none)
         value: ${{ jobs.reconcile.outputs.conflict_prs }}
     secrets:
+      # Accepted and unused: callers pass it, and an undeclared secret stops their run.
+      GH_APP_CLAUDE_BOT_PRIVATE_KEY:
+        required: false
       GH_APP_MERGE_BOT_PRIVATE_KEY:
         required: false
       OPENBAO_ADDR:

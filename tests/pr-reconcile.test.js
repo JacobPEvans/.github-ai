@@ -179,6 +179,7 @@ describe('reconcile', () => {
     const permissions = "const permissions = { contents: 'write', pull_requests: 'write', statuses: 'write' };";
     const example = readFileSync('examples/pr-reconcile-caller.yml', 'utf8');
 
+    expect(call.secrets.GH_APP_CLAUDE_BOT_PRIVATE_KEY.required).toBe(false);
     expect(call.secrets.GH_APP_MERGE_BOT_PRIVATE_KEY.required).toBe(false);
     expect(call.secrets.OPENBAO_ADDR.required).toBe(false);
     expect(call.inputs.runner_label.default).toBe('ubuntu-24.04');
