@@ -5,6 +5,13 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/),
 and this project adheres to [Semantic Versioning](https://semver.org/).
 
+## [4.24.0](https://github.com/JacobPEvans/.github-ai/compare/v4.23.0...v4.24.0) (2026-12-27)
+
+
+### Bug Fixes
+
+* **ci:** mint the PR reconcile tokens from the merge App ([#512](https://github.com/JacobPEvans/.github-ai/issues/512)) ([0431a68](https://github.com/JacobPEvans/.github-ai/commit/0431a688f5d572676bddbcc3a9a9c65ace7ecd7c))
+
 ## [4.23.0](https://github.com/JacobPEvans/.github-ai/compare/v4.22.0...v4.23.0) (2026-12-26)
 
 
