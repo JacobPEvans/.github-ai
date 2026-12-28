@@ -665,6 +665,66 @@ describe('reconcile', () => {
     }
   });
 
+  for (const [age, reruns, outcome] of [
+    [61 * 60 * 1000, 1, 'rerun'],
+    [10 * 60 * 1000, 0, 'noop'],
+  ]) {
+    it(`re-runs a refused check with a ${Math.round(age / 60000)} minute old status only when due`, async () => {
+      process.env.CI_FIX_WORKFLOW = 'openhands-ci-fix.yml';
+      const name = 'ci-unit';
+      const check = checkRun({ details_url: 'https://github.com/test-owner/test-repo/actions/runs/424242/job/77' });
+      const status = {
+        context: 'pr-reconcile-rerun', description: 'rerun 2: previous',
+        updated_at: new Date(Date.now() - age).toISOString(),
+      };
+      const gh = github(pr(), { statuses: [status] });
+      gh.rest.actions.getJobForWorkflowRun = mock().mockResolvedValue({
+        data: { conclusion: 'failure', runner_id: 0, steps: [] },
+      });
+      gh.paginate.mockResolvedValueOnce([check]);
+      const [event] = await run({ github: gh, context: createMockContext(), core });
+
+      expect(gh.rest.actions.getJobForWorkflowRun).toHaveBeenCalledWith({ owner: 'test-owner', repo: 'test-repo', job_id: 77 });
+      expect(gh.rest.actions.reRunWorkflowFailedJobs).toHaveBeenCalledTimes(reruns);
+      expect(gh.rest.actions.createWorkflowDispatch).not.toHaveBeenCalled();
+      expect(gh.rest.pulls.updateBranch).not.toHaveBeenCalled();
+      expect(event.outcome).toBe(outcome);
+      if (reruns) {
+        expect(gh.rest.repos.createCommitStatus.mock.calls.map((call) => call[0])).toContainEqual(expect.objectContaining({
+          sha: 'head1', context: 'pr-reconcile-rerun', description: `rerun 2: ${name}`,
+        }));
+      }
+    });
+  }
+
+  for (const headRef of ['develop', 'promote/2.30.0']) {
+    it(`re-runs an ordinary failed check on promotion branch ${headRef} without dispatching or merging base`, async () => {
+      process.env.CI_FIX_WORKFLOW = 'openhands-ci-fix.yml';
+      const latest = new Map();
+      const checks = [];
+      for (let sweep = 0; sweep < 2; sweep += 1) {
+        const data = pr({
+          head: { ...pr().head, ref: headRef },
+          base: { ref: 'main', repo: { full_name: 'test-owner/test-repo', default_branch: 'main' } },
+        });
+        const gh = github(data, { statuses: [...latest.values()] });
+        gh.rest.repos.createCommitStatus.mockImplementation(async (status) => {
+          latest.set(status.context, { ...status, updated_at: new Date().toISOString() });
+          return {};
+        });
+        gh.paginate.mockResolvedValueOnce([checkRun()]);
+        const [event] = await run({ github: gh, context: createMockContext(), core });
+        checks.push({ gh, event });
+      }
+
+      expect(checks[0].gh.rest.actions.reRunWorkflowFailedJobs).toHaveBeenCalledTimes(1);
+      expect(checks[0].event).toMatchObject({ action: 'ci-fix', outcome: 'rerun' });
+      expect(checks[1].gh.rest.actions.createWorkflowDispatch).not.toHaveBeenCalled();
+      expect(checks[1].gh.rest.pulls.updateBranch).not.toHaveBeenCalled();
+      expect(checks[1].event).toMatchObject({ action: 'ci-fix', outcome: 'noop' });
+    });
+  }
+
   it('re-runs a check that keeps failing on sweeps 1 and 2, then stops (combined status: one per context)', async () => {
     process.env.CI_FIX_WORKFLOW = 'openhands-ci-fix.yml';
     const name = 'gate / Code review / Review the diff';
@@ -835,7 +895,7 @@ describe('reconcile', () => {
     expect(gh.rest.repos.createCommitStatus.mock.calls.map((c) => c[0].description)).not.toContain('ci-fix');
   });
 
-  it('does not start a CI fix for a held, promotion, fork or release pull request', async () => {
+  it('does not dispatch a CI fix for a held, promotion, fork or release pull request', async () => {
     process.env.CI_FIX_WORKFLOW = 'openhands-ci-fix.yml';
     const held = github(pr({ labels: [{ name: 'merge-hold' }] }));
     await run({ github: held, context: createMockContext(), core });
@@ -844,8 +904,9 @@ describe('reconcile', () => {
 
     const promotion = github(pr({ head: { ref: 'develop', sha: 'head1', repo: { full_name: 'test-owner/test-repo' } }, base: { ref: 'main', repo: { full_name: 'test-owner/test-repo', default_branch: 'main' } } }));
     await run({ github: promotion, context: createMockContext(), core });
-    expect(promotion.paginate).not.toHaveBeenCalled();
+    expect(promotion.paginate).toHaveBeenCalledTimes(1);
     expect(promotion.rest.actions.createWorkflowDispatch).not.toHaveBeenCalled();
+    expect(promotion.rest.pulls.updateBranch).not.toHaveBeenCalled();
 
     const fork = github(pr({ head: { ref: 'feat/x', sha: 'head1', repo: { full_name: 'fork-owner/test-repo' } } }));
     await run({ github: fork, context: createMockContext(), core });
