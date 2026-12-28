@@ -1,4 +1,4 @@
-// pr-reconcile: keeps open pull requests mergeable and re-runs checks GitHub refuses to start.
+// pr-reconcile: keep open pull requests mergeable without a model.
 //
 // One idempotent reconcile(pr) per pull request. The state comes only from
 // GitHub API fields. BEHIND gets the update-branch API. DIRTY gets the
@@ -14,9 +14,12 @@
 // case-insensitive regex of check names a coding agent should not touch.
 // When the failed check passes at the tip of the base branch, the base is merged
 // in first (update-branch) and no fix is dispatched for that head; this applies to skipped checks too.
-// Re-run first: failed checks re-run before a fix; crashed, cancelled, timed-out, and Uses Resolve checks get two.
-// Refused jobs retry hourly without using the ordinary count; promotions re-run checks but never merge the base or start a CI fix.
-// The pr-reconcile-rerun status records attempts per head. Reviews without a verdict never start a CI fix.
+// Re-run first: every failed check gets one re-run of its workflow run before a fix, because an outage of GitHub or
+// of a runner fails checks that no edit repairs. An AI review that crashed, was cancelled or ran out of time, and Uses
+// Resolve (it reads live references), get a second one. The pr-reconcile-rerun status counts them per head. An AI
+// review that gave no verdict never gets a CI-fix dispatch.
+// Refused job (no runner, no steps: GitHub never started it): re-run at most once an hour, outside that count and
+// without a CI fix. A promotion gets this re-run and nothing else.
 //
 // Hold: every reconcile sets the `merge-hold` commit status at the head: failure
 // while the PR carries the merge-hold label, success otherwise. A ruleset that
@@ -223,11 +226,9 @@ function ciFixSettings() {
   }
 }
 
-// The CI fix applies only to pull requests the reconcile leaves alone otherwise.
-function ciFixEligible(pr, held) {
-  const promotion = pr.base.ref === 'main' && (pr.head.ref === 'develop' || pr.head.ref.startsWith('promote/'));
-  // Renovate rebases its own conflicts, but a red Renovate update needs a code change like any other red PR.
-  return !held && !promotion;
+// A promotion only gets its refused jobs re-run: no CI fix and no base merge.
+function isPromotion(pr) {
+  return pr.base.ref === 'main' && (pr.head.ref === 'develop' || pr.head.ref.startsWith('promote/'));
 }
 
 // A github-actions check run links its workflow run in its page URLs.
@@ -289,7 +290,7 @@ async function stoppedBeforeVerdict(github, owner, repo, check) {
 }
 
 async function startCiFix(github, owner, repo, pr, settings, statuses = []) {
-  const promotion = pr.base.ref === 'main' && (pr.head.ref === 'develop' || pr.head.ref.startsWith('promote/'));
+  const promotion = isPromotion(pr);
   const runs = await github.paginate(github.rest.checks.listForRef, { owner, repo, ref: pr.head.sha, per_page: 100 });
   // A run with a conclusion is finished even when its status never left in_progress.
   if (runs.some((check) => check.status !== 'completed' && !check.conclusion)) return { outcome: 'ci-pending' };
@@ -307,7 +308,7 @@ async function startCiFix(github, owner, repo, pr, settings, statuses = []) {
     if (stopped) down.add(check);
     if (stopped === 'refused') refused.add(check);
   }
-  const rerun = await rerunFirst(github, owner, repo, pr, broken, statuses, down, refused);
+  const rerun = await rerunFirst(github, owner, repo, pr, promotion ? [...refused] : broken, statuses, down, refused);
   if (rerun) return rerun;
   if (promotion) return { outcome: 'noop' };
   const failures = broken.filter((check) => check.conclusion === 'failure' && !down.has(check));
@@ -443,11 +444,10 @@ async function reconcile({ github, core, owner, repo, number, ciFix, merge = fal
         outcome = `error:${error.status || 'unknown'}`;
       }
     }
-  } else if (ciFix.workflow && decision.action === 'none' && decision.state !== 'closed'
-    && (ciFixEligible(pr, held) || (pr.base.ref === 'main' && (pr.head.ref === 'develop' || pr.head.ref.startsWith('promote/')) && !held))) {
+  } else if (ciFix.workflow && decision.action === 'none' && decision.state !== 'closed' && !held) {
+    // Renovate rebases its own conflicts, but a red Renovate update needs a code change like any other red PR.
     action = 'ci-fix';
-    const promotion = pr.base.ref === 'main' && (pr.head.ref === 'develop' || pr.head.ref.startsWith('promote/'));
-    const done = promotion ? null : ciFixDone(statuses);
+    const done = ciFixDone(statuses);
     if (done && !(await failedSince(github, owner, repo, pr, ciFix, done))) {
       outcome = 'already-done';
     } else {

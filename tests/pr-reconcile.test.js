@@ -697,31 +697,25 @@ describe('reconcile', () => {
     });
   }
 
-  for (const headRef of ['develop', 'promote/2.30.0']) {
-    it(`re-runs an ordinary failed check on promotion branch ${headRef} without dispatching or merging base`, async () => {
+  for (const [headRef, job, reruns, outcome] of [
+    ['develop', { conclusion: 'failure', runner_id: 0, steps: [] }, 1, 'rerun'],
+    ['promote/2.30.0', { conclusion: 'failure', runner_id: 0, steps: [] }, 1, 'rerun'],
+    ['promote/2.30.0', { conclusion: 'failure', runner_id: 5, steps: [{ name: 'Test', conclusion: 'failure' }] }, 0, 'noop'],
+  ]) {
+    it(`re-runs only a refused check on promotion ${headRef} (runner ${job.runner_id})`, async () => {
       process.env.CI_FIX_WORKFLOW = 'openhands-ci-fix.yml';
-      const latest = new Map();
-      const checks = [];
-      for (let sweep = 0; sweep < 2; sweep += 1) {
-        const data = pr({
-          head: { ...pr().head, ref: headRef },
-          base: { ref: 'main', repo: { full_name: 'test-owner/test-repo', default_branch: 'main' } },
-        });
-        const gh = github(data, { statuses: [...latest.values()] });
-        gh.rest.repos.createCommitStatus.mockImplementation(async (status) => {
-          latest.set(status.context, { ...status, updated_at: new Date().toISOString() });
-          return {};
-        });
-        gh.paginate.mockResolvedValueOnce([checkRun()]);
-        const [event] = await run({ github: gh, context: createMockContext(), core });
-        checks.push({ gh, event });
-      }
+      const gh = github(pr({
+        head: { ...pr().head, ref: headRef },
+        base: { ref: 'main', repo: { full_name: 'test-owner/test-repo', default_branch: 'main' } },
+      }), { statuses: [] });
+      gh.rest.actions.getJobForWorkflowRun = mock().mockResolvedValue({ data: job });
+      gh.paginate.mockResolvedValueOnce([checkRun({ details_url: 'https://github.com/test-owner/test-repo/actions/runs/424242/job/77' })]);
+      const [event] = await run({ github: gh, context: createMockContext(), core });
 
-      expect(checks[0].gh.rest.actions.reRunWorkflowFailedJobs).toHaveBeenCalledTimes(1);
-      expect(checks[0].event).toMatchObject({ action: 'ci-fix', outcome: 'rerun' });
-      expect(checks[1].gh.rest.actions.createWorkflowDispatch).not.toHaveBeenCalled();
-      expect(checks[1].gh.rest.pulls.updateBranch).not.toHaveBeenCalled();
-      expect(checks[1].event).toMatchObject({ action: 'ci-fix', outcome: 'noop' });
+      expect(gh.rest.actions.reRunWorkflowFailedJobs).toHaveBeenCalledTimes(reruns);
+      expect(gh.rest.actions.createWorkflowDispatch).not.toHaveBeenCalled();
+      expect(gh.rest.pulls.updateBranch).not.toHaveBeenCalled();
+      expect(event.outcome).toBe(outcome);
     });
   }
 
