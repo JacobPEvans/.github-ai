@@ -18,6 +18,8 @@
 // of a runner fails checks that no edit repairs. An AI review that crashed, was cancelled or ran out of time, and Uses
 // Resolve (it reads live references), get a second one. The pr-reconcile-rerun status counts them per head. An AI
 // review that gave no verdict never gets a CI-fix dispatch.
+// Refused job (no runner, no steps: GitHub never started it): re-run at most once an hour, outside that count and
+// without a CI fix. A promotion gets this re-run and nothing else.
 //
 // Hold: every reconcile sets the `merge-hold` commit status at the head: failure
 // while the PR carries the merge-hold label, success otherwise. A ruleset that
@@ -75,6 +77,7 @@ const NO_VERDICT = /review the diff|openhands\/review/i;
 const RERUN_CHECKS = new RegExp(`${NO_VERDICT.source}|uses resolve`, 'i');
 const RERUN_CONTEXT = 'pr-reconcile-rerun';
 const RERUN_MAX = 2;
+const REFUSED_RERUN_INTERVAL_MS = 60 * 60 * 1000;
 // The step of a Policy gate job that fails on a finding. A caller on an earlier release enforces inside the publish
 // action, which GitHub lists as one step.
 const VERDICT_STEP = /enforce the verdict|policy gate publish action/i;
@@ -223,11 +226,9 @@ function ciFixSettings() {
   }
 }
 
-// The CI fix applies only to pull requests the reconcile leaves alone otherwise.
-function ciFixEligible(pr, held) {
-  const promotion = pr.base.ref === 'main' && (pr.head.ref === 'develop' || pr.head.ref.startsWith('promote/'));
-  // Renovate rebases its own conflicts, but a red Renovate update needs a code change like any other red PR.
-  return !held && !promotion;
+// A promotion only gets its refused jobs re-run: no CI fix and no base merge.
+function isPromotion(pr) {
+  return pr.base.ref === 'main' && (pr.head.ref === 'develop' || pr.head.ref.startsWith('promote/'));
 }
 
 // A github-actions check run links its workflow run in its page URLs.
@@ -258,19 +259,21 @@ async function mergeBaseFirst(github, owner, repo, pr, check) {
 // Re-runs the failed jobs of every workflow run behind the checks to re-run, while the head has fewer than RERUN_MAX
 // recorded re-runs.
 // The combined status holds only the latest status per context, so the count lives in its description: 'rerun N: ...'.
-async function rerunFirst(github, owner, repo, pr, broken, statuses, down) {
+async function rerunFirst(github, owner, repo, pr, broken, statuses, down, refused) {
   const last = statuses.find((status) => status.context === RERUN_CONTEXT);
   const done = Number(/^rerun (\d+):/.exec(last?.description || '')?.[1] || 0);
-  if (done >= RERUN_MAX) return null;
   const again = broken.filter((check) => ciFixRunId(check)
-    && (RERUN_CHECKS.test(check.name) || down.has(check) || (done === 0 && check.conclusion === 'failure')));
+    && (refused.has(check)
+      ? !last || olderThan(last, REFUSED_RERUN_INTERVAL_MS)
+      : done < RERUN_MAX && (RERUN_CHECKS.test(check.name) || down.has(check) || (done === 0 && check.conclusion === 'failure'))));
   if (!again.length) return null;
   for (const id of new Set(again.map(ciFixRunId))) {
     await github.rest.actions.reRunWorkflowFailedJobs({ owner, repo, run_id: Number(id) });
   }
   const { name } = again[0];
+  const count = done + Number(again.some((check) => !refused.has(check)));
   await github.rest.repos.createCommitStatus({
-    owner, repo, sha: pr.head.sha, state: 'success', context: RERUN_CONTEXT, description: `rerun ${done + 1}: ${name}`.slice(0, 140),
+    owner, repo, sha: pr.head.sha, state: 'success', context: RERUN_CONTEXT, description: `rerun ${count}: ${name}`.slice(0, 140),
   });
   return { outcome: 'rerun', check: name };
 }
@@ -278,12 +281,16 @@ async function rerunFirst(github, owner, repo, pr, broken, statuses, down) {
 // A Policy gate job that failed in any other step, or ran out of time, gave no verdict: re-run, never fixed.
 async function stoppedBeforeVerdict(github, owner, repo, check) {
   const job = /\/job\/(\d+)/.exec(check.details_url || '')?.[1];
-  if (!/policy gate/i.test(check.name) || !job) return false;
+  const policyGate = /policy gate/i.test(check.name);
+  if ((!policyGate && check.conclusion !== 'failure') || !job) return false;
   const { data } = await github.rest.actions.getJobForWorkflowRun({ owner, repo, job_id: Number(job) });
+  if (check.conclusion === 'failure' && data.conclusion === 'failure' && data.runner_id === 0 && !(data.steps || []).length) return 'refused';
+  if (!policyGate) return false;
   return !(data.steps || []).some((step) => step.conclusion === 'failure' && VERDICT_STEP.test(step.name));
 }
 
 async function startCiFix(github, owner, repo, pr, settings, statuses = []) {
+  const promotion = isPromotion(pr);
   const runs = await github.paginate(github.rest.checks.listForRef, { owner, repo, ref: pr.head.sha, per_page: 100 });
   // A run with a conclusion is finished even when its status never left in_progress.
   if (runs.some((check) => check.status !== 'completed' && !check.conclusion)) return { outcome: 'ci-pending' };
@@ -295,9 +302,15 @@ async function startCiFix(github, owner, repo, pr, settings, statuses = []) {
       && !runs.some((other) => other.name === check.name && other.id > check.id))
     .sort(byName);
   const down = new Set();
-  for (const check of broken) if (await stoppedBeforeVerdict(github, owner, repo, check)) down.add(check);
-  const rerun = await rerunFirst(github, owner, repo, pr, broken, statuses, down);
+  const refused = new Set();
+  for (const check of broken) {
+    const stopped = await stoppedBeforeVerdict(github, owner, repo, check);
+    if (stopped) down.add(check);
+    if (stopped === 'refused') refused.add(check);
+  }
+  const rerun = await rerunFirst(github, owner, repo, pr, promotion ? [...refused] : broken, statuses, down, refused);
   if (rerun) return rerun;
+  if (promotion) return { outcome: 'noop' };
   const failures = broken.filter((check) => check.conclusion === 'failure' && !down.has(check));
   for (const check of failures) {
     if (await mergeBaseFirst(github, owner, repo, pr, check)) return { outcome: 'base-merged', check: check.name };
@@ -431,7 +444,8 @@ async function reconcile({ github, core, owner, repo, number, ciFix, merge = fal
         outcome = `error:${error.status || 'unknown'}`;
       }
     }
-  } else if (ciFix.workflow && decision.action === 'none' && decision.state !== 'closed' && ciFixEligible(pr, held)) {
+  } else if (ciFix.workflow && decision.action === 'none' && decision.state !== 'closed' && !held) {
+    // Renovate rebases its own conflicts, but a red Renovate update needs a code change like any other red PR.
     action = 'ci-fix';
     const done = ciFixDone(statuses);
     if (done && !(await failedSince(github, owner, repo, pr, ciFix, done))) {
