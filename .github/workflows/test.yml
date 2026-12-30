@@ -36,3 +36,14 @@ jobs:
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
           PR_TITLE: ${{ github.event.pull_request.title }}
         run: bun .github/scripts/permission-ceiling/ceiling.js check
+  gate:
+    needs: [unit-tests]
+    if: ${{ always() }}
+    permissions:
+      contents: read
+      pull-requests: read
+      actions: write
+    uses: JacobPEvans/.github/.github/workflows/_ci-gate.yml@v1
+    with:
+      caller_jobs: ${{ toJSON(needs) }}
+    secrets: inherit
