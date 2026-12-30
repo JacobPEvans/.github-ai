@@ -46,4 +46,3 @@ jobs:
     uses: JacobPEvans/.github/.github/workflows/_ci-gate.yml@v1
     with:
       caller_jobs: ${{ toJSON(needs) }}
-    secrets: inherit
