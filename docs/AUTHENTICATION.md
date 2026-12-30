@@ -103,20 +103,3 @@ Two consequences worth stating plainly:
 `policy-gate-override` label on a pull request skips the router call entirely
 and, if the optional `NTFY_BASE_URL` secret is configured, publishes one
 audit line to the ntfy hub's `ai` topic instead of failing silently.
-
-## Verify both agents
-
-Run the same dogfood workflow once per selector value:
-
-```bash
-gh variable set GH_ACTION_AI_AGENT --org dryvist -b claude
-gh workflow run dogfood-ci.yml --repo JacobPEvans/.github-ai
-gh run watch --repo JacobPEvans/.github-ai
-
-gh variable set GH_ACTION_AI_AGENT --org dryvist -b codex
-gh workflow run dogfood-ci.yml --repo JacobPEvans/.github-ai
-gh run watch --repo JacobPEvans/.github-ai
-```
-
-A successful run for each value proves that selection, credential forwarding,
-prompt rendering, and the provider-specific adapter path are wired correctly.
