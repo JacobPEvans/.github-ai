@@ -7,7 +7,7 @@
 // On a git-flow repository the promote/<version> promotion into main also merges through this path, with a merge commit.
 // A pull request based on any other branch than the default branch (or main on a git-flow repository) is stacked and waits.
 // A release-please pull request merges only after it has been open four hours, so several merges share one release.
-// A promotion that carries any major release commit is held for a human merge and noted once on the pull request. Auto-merge armed on an agent pull request is disarmed. Every decision returns a reason for the run summary.
+// A promotion that carries any major release commit is held for a human merge and noted once on the pull request. Auto-merge armed on an agent pull request, or on any bot pull request on hold, is disarmed. Every decision returns a reason for the run summary.
 
 const GATE_CHECK = /(^|\/ )AI Merge Gate$/;
 const REPO_GATE_CHECK = /(^|\/ )Merge Gate$/;
@@ -168,7 +168,8 @@ async function tryMerge({ github, owner, repo, pr, held, statuses }) {
   const { repository } = await github.graphql(PR_QUERY, { owner, repo, number: pr.number });
   const live = repository.pullRequest;
   let disarmed = false;
-  if (live.autoMergeRequest && !pr.head.ref.startsWith(RELEASE_PLEASE) && !promotion(pr)) {
+  const onHold = held || (pr.labels || []).some((label) => BLOCK_LABELS.includes(label.name));
+  if (live.autoMergeRequest && (onHold || (!pr.head.ref.startsWith(RELEASE_PLEASE) && !promotion(pr)))) {
     await github.graphql('mutation($id: ID!) { disablePullRequestAutoMerge(input: {pullRequestId: $id}) { clientMutationId } }', { id: live.id });
     disarmed = true;
   }

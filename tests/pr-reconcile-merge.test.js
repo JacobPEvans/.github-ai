@@ -413,6 +413,16 @@ describe('sweep merge', () => {
     expect(gh.graphql.mock.calls.some(([query]) => query.includes('disablePullRequestAutoMerge'))).toBe(false);
   });
 
+  it.each([
+    ['release-please', { head: { ref: 'release-please--branches--main', sha: 'head1', repo: { full_name: 'test-owner/test-repo' } } }],
+    ['draft promotion', { ...promotion(), draft: true }],
+  ])('disarms auto-merge on a %s pull request that carries a hold label', async (_name, overrides) => {
+    const gh = github(pr({ ...overrides, labels: [{ name: 'human:review' }] }), { live: { autoMergeRequest: { enabledAt: 'x' } } });
+    const event = await reconcileOne(gh);
+    expect(event.merge).toMatchObject({ outcome: 'merge-skip', disarmed: true });
+    expect(gh.rest.pulls.merge).not.toHaveBeenCalled();
+  });
+
   it('reports a failed merge call without throwing', async () => {
     const gh = github(pr());
     gh.rest.pulls.merge.mockRejectedValue(Object.assign(new Error('head moved'), { status: 409 }));
