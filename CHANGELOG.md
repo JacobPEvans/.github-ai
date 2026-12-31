@@ -5,6 +5,18 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/),
 and this project adheres to [Semantic Versioning](https://semver.org/).
 
+## [4.28.0](https://github.com/JacobPEvans/.github-ai/compare/v4.27.0...v4.28.0) (2026-12-31)
+
+
+### Bug Fixes
+
+* **pr-reconcile:** turn auto-merge off on release requests on hold ([#535](https://github.com/JacobPEvans/.github-ai/issues/535)) ([8181c8b](https://github.com/JacobPEvans/.github-ai/commit/8181c8b857071060c529f176243af05dcff19ea1))
+
+
+### CI
+
+* report the Merge Gate on every pull request ([#533](https://github.com/JacobPEvans/.github-ai/issues/533)) ([2919b17](https://github.com/JacobPEvans/.github-ai/commit/2919b176de2333a33882be984b01e070c32f7f26))
+
 ## [4.27.0](https://github.com/JacobPEvans/.github-ai/compare/v4.26.0...v4.27.0) (2026-12-28)
 
 
