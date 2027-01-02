@@ -166,6 +166,7 @@ jobs:
           codex_model: ${{ inputs.model || vars.GH_ACTION_AI_CODEX_MODEL }}
           allowed_tools: "Read,Glob,Grep,LS,Write,Bash(git log:*),Bash(git diff:*),Bash(git tag:*),Bash(gh pr view:*),Bash(gh pr diff:*)"
           permission_profile: workspace
+          result_file: .claude-release-notes.md
           base_url: ${{ secrets.LLM_ROUTER_BASE_URL }}
           api_key: ${{ secrets.LLM_ROUTER_API_KEY }}
           openai_effort: ${{ vars.GH_ACTION_AI_CODEX_EFFORT }}

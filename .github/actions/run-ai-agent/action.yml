@@ -88,6 +88,12 @@ inputs:
     description: Optional Codex working directory. An empty value uses the repository root.
     required: false
     default: ""
+  result_file:
+    description: >-
+      Workspace path of the file the prompt tells the agent to write. A Codex run
+      that succeeds without it falls back to Claude.
+    required: false
+    default: ""
   allowed_bots:
     description: Comma-separated trusted bot logins that may invoke the provider action.
     required: false
@@ -137,9 +143,9 @@ outputs:
   agent:
     description: >-
       Agent that ran. Reflects a runtime fallback (codex ran but failed,
-      e.g. exhausted provider quota) to claude.
+      e.g. exhausted provider quota, or wrote no result file) to claude.
     value: >-
-      ${{ steps.codex.outcome == 'failure' && steps.claude.outcome == 'success' && 'claude (codex fallback)' || steps.prepare.outputs.effective-agent }}
+      ${{ steps.prepare.outputs.effective-agent == 'codex' && steps.claude.outcome == 'success' && 'claude (codex fallback)' || steps.prepare.outputs.effective-agent }}
   result:
     description: >-
       Normalized provider result. This is Claude structured output when
@@ -263,11 +269,13 @@ runs:
         allow-users: >-
           ${{ github.event_name == 'schedule' && github.actor == 'github-actions' && format('{0}{1}github-actions', inputs.allowed_users, inputs.allowed_users != '' && ',' || '') || inputs.allowed_users }}
 
+    # Codex exits 0 when its sandbox cannot start, so a missing result file is a failure too.
     - name: Run Claude Code
       id: claude
       if: >-
         steps.prepare.outputs.effective-agent == 'claude' ||
-        steps.codex.outcome == 'failure'
+        steps.codex.outcome == 'failure' ||
+        steps.codex.outcome == 'success' && inputs.result_file != '' && hashFiles(inputs.result_file) == ''
       # The steps below judge a failure: a gateway, budget or 429 error fails
       # the action with its reason class, any other error fails it as well.
       continue-on-error: true
