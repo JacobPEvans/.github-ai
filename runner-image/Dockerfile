@@ -39,7 +39,7 @@ LABEL org.opencontainers.image.source=https://github.com/JacobPEvans/.github-ai
 USER root
 # The weekly rebuild brings Ubuntu's updates between two releases of the base image.
 RUN apt-get -qq update && apt-get -qq upgrade -y --no-install-recommends \
-    && apt-get -qq install -y --no-install-recommends gettext-base && rm -rf /var/lib/apt/lists/* \
+    && apt-get -qq install -y --no-install-recommends acl gettext-base && rm -rf /var/lib/apt/lists/* \
     && ln -s /home/runner/externals/node24/bin/node /usr/local/bin/node && ln -s bun /usr/local/bin/bunx
 COPY --from=bun /usr/local/bin/bun /usr/local/bin/
 COPY --from=openhands /opt /opt
@@ -49,7 +49,7 @@ ENV AGENT_TOOLSDIRECTORY=/opt/hostedtoolcache ACTIONS_RUNNER_ACTION_ARCHIVE_CACH
 USER runner
 # Start every tool once: an image with a broken tool is not built, so it is never published.
 RUN --mount=type=tmpfs,target=/tmp set -eu; export HOME=/tmp PYTHONDONTWRITEBYTECODE=1; \
-    uv --version; gh --version; git --version; jq --version; yq --version; envsubst --version; node --version; bunx --version; \
+    uv --version; gh --version; git --version; jq --version; yq --version; envsubst --version; node --version; bunx --version; setfacl --version; \
     /opt/hostedtoolcache/Python/3.15.*/x64/bin/python -m pip --version; \
     for archive in /opt/actions/*/*.tar.gz; do tar -tzf "$archive" >/dev/null; done; \
     /opt/openhands/venv/bin/python /opt/openhands/run_task.py --help; \
