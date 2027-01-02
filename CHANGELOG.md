@@ -5,6 +5,13 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/),
 and this project adheres to [Semantic Versioning](https://semver.org/).
 
+## [4.29.0](https://github.com/JacobPEvans/.github-ai/compare/v4.28.0...v4.29.0) (2027-01-02)
+
+
+### Bug Fixes
+
+* **runner-image:** install acl, which the Codex action needs to drop sudo ([#537](https://github.com/JacobPEvans/.github-ai/issues/537)) ([9e161a2](https://github.com/JacobPEvans/.github-ai/commit/9e161a2f2c426f316d149dd409cb334ce34c79c6))
+
 ## [4.28.0](https://github.com/JacobPEvans/.github-ai/compare/v4.27.0...v4.28.0) (2026-12-31)
 
 
